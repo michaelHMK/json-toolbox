@@ -12,13 +12,19 @@ function openPage({ values = new Map(), blocked = '', mobile = false, messages =
   const documentEvents = {};
   const windowEvents = {};
   const toggleEvents = {};
+  const settingsTriggerEvents = {};
   const label = { dataset: {}, textContent: 'Collapse sidebar' };
+  let focused = null;
   const button = {
     dataset: {},
     title: 'Collapse sidebar (Cmd/Ctrl + B)',
     attributes: { 'aria-expanded': 'true' },
     setAttribute(name, value) { this.attributes[name] = String(value); },
     getAttribute(name) { return this.attributes[name]; },
+    removeAttribute(name) {
+      delete this.attributes[name];
+      if (name === 'title') this.title = '';
+    },
     addEventListener(name, handler) { toggleEvents[name] = handler; },
     querySelector: (selector) => (selector === '.sidebar-toggle-label' ? label : null),
     click() { toggleEvents.click?.({ target: this }); },
@@ -29,10 +35,39 @@ function openPage({ values = new Map(), blocked = '', mobile = false, messages =
     setAttribute(name, value) { this.attributes[name] = String(value); },
     getAttribute(name) { return this.attributes[name]; },
   };
+  const settingsTrigger = {
+    attributes: { 'aria-expanded': 'false' },
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return this.attributes[name]; },
+    addEventListener(name, handler) { settingsTriggerEvents[name] = handler; },
+    click() { settingsTriggerEvents.click?.({ target: this }); },
+    focus() { focused = this; },
+  };
+  const settingsPanel = {
+    dataset: {},
+    attributes: { role: 'group' },
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return this.attributes[name]; },
+  };
+  const autoFormat = {
+    dataset: { i18nTitle: 'autoFormatPagesTitle' },
+    title: 'Automatically format JSON responses on visited pages',
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return this.attributes[name]; },
+    removeAttribute(name) {
+      delete this.attributes[name];
+      if (name === 'title') this.title = '';
+    },
+    focus() { focused = this; },
+  };
   const controls = {
     '#sidebar-toggle': button,
     '#theme-switch': menu,
     '#theme-trigger': trigger,
+    '#settings-trigger': settingsTrigger,
+    '#settings-panel': settingsPanel,
+    '#auto-format-pages': autoFormat,
   };
   const storage = {
     getItem(name) {
@@ -68,17 +103,34 @@ function openPage({ values = new Map(), blocked = '', mobile = false, messages =
     startupState,
     get state() { return document.documentElement.dataset.sidebar; },
     get expanded() { return button.getAttribute('aria-expanded'); },
+    get ariaLabel() { return button.getAttribute('aria-label'); },
+    get ariaLabelKey() { return button.dataset.i18nAriaLabel; },
     get label() { return label.textContent; },
     get labelKey() { return label.dataset.i18n; },
     get title() { return button.title; },
     get titleKey() { return button.dataset.i18nTitle; },
+    get autoFormatTitle() { return autoFormat.title; },
+    get autoFormatTitleKey() { return autoFormat.dataset.i18nTitle; },
     get menuHidden() { return menu.hidden; },
     get themeExpanded() { return trigger.getAttribute('aria-expanded'); },
+    get settingsOpen() { return settingsPanel.dataset.open === 'true'; },
+    get settingsExpanded() { return settingsTrigger.getAttribute('aria-expanded'); },
+    get settingsRole() { return settingsPanel.getAttribute('role'); },
+    get focused() { return focused; },
+    settingsTrigger,
+    autoFormat,
     openThemeMenu() {
       menu.hidden = false;
       trigger.setAttribute('aria-expanded', 'true');
     },
     clickToggle: () => button.click(),
+    clickSettings: () => settingsTrigger.click(),
+    clickDocument: (insideSettings = false) => {
+      documentEvents.click?.({ target: { closest: (sel) => (insideSettings && sel === '.sidebar-settings' ? {} : null) } });
+    },
+    focusDocument: (insideSettings = false) => {
+      documentEvents.focusin?.({ target: { closest: (sel) => (insideSettings && sel === '.sidebar-settings' ? {} : null) } });
+    },
     keydown: (event) => {
       let prevented = false;
       documentEvents.keydown?.({
@@ -107,8 +159,11 @@ test('new users and invalid preferences start expanded without writing storage',
     assert.equal(page.startupState, 'expanded');
     assert.equal(page.state, 'expanded');
     assert.equal(page.expanded, 'true');
+    assert.equal(page.ariaLabelKey, 'sidebarCollapse');
     assert.equal(page.labelKey, 'sidebarCollapse');
     assert.equal(page.titleKey, 'sidebarCollapseTitle');
+    assert.equal(page.autoFormatTitleKey, 'autoFormatPagesTitle');
+    assert.equal(page.settingsRole, 'group');
     assert.deepEqual([...values], before);
   }
 });
@@ -120,22 +175,31 @@ test('toggling sidebar persists collapsed/expanded state across pages without di
   page.clickToggle();
   assert.equal(page.state, 'collapsed');
   assert.equal(page.expanded, 'false');
-  assert.equal(page.label, 'Expand sidebar');
-  assert.equal(page.labelKey, 'sidebarExpand');
-  assert.equal(page.title, 'Expand sidebar (Cmd/Ctrl + B)');
-  assert.equal(page.titleKey, 'sidebarExpandTitle');
+  assert.equal(page.ariaLabel, 'Expand sidebar');
+  assert.equal(page.ariaLabelKey, 'sidebarExpand');
+  assert.equal(page.label, 'Expand sidebar (Cmd/Ctrl + B)');
+  assert.equal(page.labelKey, 'sidebarExpandTitle');
+  assert.equal(page.title, '');
+  assert.equal(page.titleKey, undefined);
+  assert.equal(page.autoFormatTitle, '');
+  assert.equal(page.autoFormatTitleKey, undefined);
+  assert.equal(page.settingsRole, 'dialog');
   assert.equal(values.get(key), 'collapsed');
   assert.deepEqual([...values.keys()], ['unrelated', key]);
 
   const nextPage = openPage({ values });
   assert.equal(nextPage.startupState, 'collapsed');
   assert.equal(nextPage.expanded, 'false');
-  assert.equal(nextPage.label, 'Expand sidebar');
+  assert.equal(nextPage.label, 'Expand sidebar (Cmd/Ctrl + B)');
+  assert.equal(nextPage.title, '');
 
   nextPage.clickToggle();
   assert.equal(nextPage.state, 'expanded');
   assert.equal(nextPage.expanded, 'true');
   assert.equal(nextPage.label, 'Collapse sidebar');
+  assert.equal(nextPage.title, 'Collapse sidebar (Cmd/Ctrl + B)');
+  assert.equal(nextPage.autoFormatTitle, 'Automatically format JSON responses on visited pages');
+  assert.equal(nextPage.settingsRole, 'group');
   assert.equal(values.get(key), 'expanded');
 });
 
@@ -164,14 +228,51 @@ test('Cmd/Ctrl + B toggles on desktop, ignores modifiers/repeat/composing and mo
   assert.equal(mobilePage.state, 'expanded');
 });
 
-test('toggling sidebar closes an open theme menu', () => {
+test('toggling sidebar closes open theme and settings popovers, and collapsed settings popover handles open/dismiss/focus', () => {
   const page = openPage();
   page.openThemeMenu();
   assert.equal(page.menuHidden, false);
   assert.equal(page.themeExpanded, 'true');
+  // Clicking settings trigger while expanded does nothing.
+  page.clickSettings();
+  assert.equal(page.settingsOpen, false);
+
   page.clickToggle();
+  assert.equal(page.state, 'collapsed');
   assert.equal(page.menuHidden, true);
   assert.equal(page.themeExpanded, 'false');
+
+  // Opening settings popover while collapsed closes any open theme menu and focuses the switch.
+  page.openThemeMenu();
+  page.clickSettings();
+  assert.equal(page.settingsOpen, true);
+  assert.equal(page.settingsExpanded, 'true');
+  assert.equal(page.menuHidden, true);
+  assert.equal(page.focused, page.autoFormat);
+
+  // Clicking or focusing inside settings keeps the popover open; outside closes it.
+  page.clickDocument(true);
+  page.focusDocument(true);
+  assert.equal(page.settingsOpen, true);
+  page.clickDocument(false);
+  assert.equal(page.settingsOpen, false);
+  assert.equal(page.settingsExpanded, 'false');
+
+  // Escape closes settings popover and restores focus to the trigger.
+  page.clickSettings();
+  assert.equal(page.settingsOpen, true);
+  assert.equal(page.keydown({ key: 'Escape' }), true);
+  assert.equal(page.settingsOpen, false);
+  assert.equal(page.settingsExpanded, 'false');
+  assert.equal(page.focused, page.settingsTrigger);
+
+  // Expanding the sidebar closes an open settings popover.
+  page.clickSettings();
+  assert.equal(page.settingsOpen, true);
+  page.clickToggle();
+  assert.equal(page.state, 'expanded');
+  assert.equal(page.settingsOpen, false);
+  assert.equal(page.settingsExpanded, 'false');
 });
 
 test('open pages follow sidebar changes and removals in local storage only', () => {
@@ -204,19 +305,27 @@ test('blocked storage does not break initial rendering or manual toggling', () =
   }
 });
 
-test('extension i18n messages update toggle label and title on state changes', () => {
+test('extension i18n messages update toggle label, aria-label and title on state changes', () => {
   const messages = {
     sidebarCollapse: '收起侧边栏',
     sidebarExpand: '展开侧边栏',
     sidebarCollapseTitle: '收起侧边栏（Cmd/Ctrl + B）',
     sidebarExpandTitle: '展开侧边栏（Cmd/Ctrl + B）',
+    autoFormatPagesTitle: '打开网页返回的 JSON 时自动展示树形视图',
   };
   const page = openPage({ messages });
+  assert.equal(page.ariaLabel, messages.sidebarCollapse);
   assert.equal(page.label, messages.sidebarCollapse);
   assert.equal(page.title, messages.sidebarCollapseTitle);
+  assert.equal(page.autoFormatTitle, messages.autoFormatPagesTitle);
   page.clickToggle();
-  assert.equal(page.label, messages.sidebarExpand);
-  assert.equal(page.title, messages.sidebarExpandTitle);
+  assert.equal(page.ariaLabel, messages.sidebarExpand);
+  assert.equal(page.label, messages.sidebarExpandTitle);
+  assert.equal(page.title, '');
+  assert.equal(page.autoFormatTitle, '');
+  page.clickToggle();
+  assert.equal(page.title, messages.sidebarCollapseTitle);
+  assert.equal(page.autoFormatTitle, messages.autoFormatPagesTitle);
 });
 
 function setupSettings({ granted = [], requestResult = true, plainText = false, fileAllowed = true } = {}) {

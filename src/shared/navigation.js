@@ -149,8 +149,10 @@ export function renderNavigation() {
     type: 'button',
     'aria-controls': 'sidebar',
     'aria-expanded': String(!collapsed),
-    'data-i18n-title': collapsed ? 'sidebarExpandTitle' : 'sidebarCollapseTitle',
-    title: collapsed ? 'Expand sidebar (Cmd/Ctrl + B)' : 'Collapse sidebar (Cmd/Ctrl + B)',
+    'data-i18n-aria-label': collapsed ? 'sidebarExpand' : 'sidebarCollapse',
+    'aria-label': collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+    'data-i18n-title': collapsed ? null : 'sidebarCollapseTitle',
+    title: collapsed ? null : 'Collapse sidebar (Cmd/Ctrl + B)',
   },
     svgIcon('sidebar-toggle-icon', [
       ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
@@ -159,8 +161,9 @@ export function renderNavigation() {
     ]),
     el('span', {
       class: 'sidebar-toggle-label',
-      'data-i18n': collapsed ? 'sidebarExpand' : 'sidebarCollapse',
-    }, collapsed ? 'Expand sidebar' : 'Collapse sidebar'),
+      'aria-hidden': 'true',
+      'data-i18n': collapsed ? 'sidebarExpandTitle' : 'sidebarCollapse',
+    }, collapsed ? 'Expand sidebar (Cmd/Ctrl + B)' : 'Collapse sidebar'),
   );
 
   const heading = el('div', { class: 'nav-heading', 'data-i18n': 'navTools' }, 'TOOLS');
@@ -228,26 +231,52 @@ export function renderNavigation() {
     ),
   );
 
-  const settingsSection = el('div', { class: 'sidebar-settings' },
-    el('div', { class: 'settings-heading', 'data-i18n': 'settingsLabel' }, 'SETTINGS'),
+  const settingsIconShapes = [
+    ['circle', { cx: '12', cy: '12', r: '9' }],
+    ['path', { d: 'M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18' }],
+  ];
+
+  const settingsTrigger = el('button', {
+    id: 'settings-trigger',
+    class: 'settings-trigger',
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-expanded': 'false',
+    'aria-controls': 'settings-panel',
+    'data-i18n-aria-label': 'settingsLabel',
+    'aria-label': 'SETTINGS',
+  },
+    svgIcon('nav-icon setting-icon', settingsIconShapes),
+    el('span', { class: 'settings-trigger-copy', 'aria-hidden': 'true' },
+      el('span', { class: 'settings-trigger-title', 'data-i18n': 'settingsLabel' }, 'SETTINGS'),
+      el('span', { class: 'settings-trigger-name', 'data-i18n': 'autoFormatPages' }, 'Auto-format JSON pages'),
+    ),
+  );
+
+  const settingsPanel = el('div', {
+    id: 'settings-panel',
+    class: 'settings-panel',
+    role: collapsed ? 'dialog' : 'group',
+    'aria-labelledby': 'settings-heading',
+  },
+    el('div', { id: 'settings-heading', class: 'settings-heading', 'data-i18n': 'settingsLabel' }, 'SETTINGS'),
     el('button', {
       id: 'auto-format-pages',
       class: 'setting-toggle',
       type: 'button',
       role: 'switch',
       'aria-checked': 'false',
-      'data-i18n-title': 'autoFormatPagesTitle',
-      title: 'Automatically format JSON pages when browsing',
+      'data-i18n-title': collapsed ? null : 'autoFormatPagesTitle',
+      title: collapsed ? null : 'Automatically format JSON responses on visited pages',
     },
-      svgIcon('nav-icon setting-icon', [
-        ['circle', { cx: '12', cy: '12', r: '9' }],
-        ['path', { d: 'M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18' }],
-      ]),
+      svgIcon('nav-icon setting-icon', settingsIconShapes),
       el('span', { class: 'setting-copy' },
         el('span', { class: 'setting-label', 'data-i18n': 'autoFormatPages' }, 'Auto-format JSON pages'),
       ),
       el('span', { class: 'switch-track', 'aria-hidden': 'true' }, el('span', { class: 'switch-thumb' })),
     ),
+    el('p', { class: 'settings-desc', 'data-i18n': 'autoFormatPagesTitle' },
+      'Automatically format JSON responses on visited pages'),
     el('div', { id: 'auto-format-sub', class: 'settings-sub', hidden: true },
       el('button', {
         id: 'auto-format-plain-text',
@@ -262,6 +291,11 @@ export function renderNavigation() {
       el('p', { id: 'file-access-hint', class: 'settings-hint', 'data-i18n': 'hintFileAccess', hidden: true },
         'Enable "Allow access to file URLs" in extension settings to format local file:// JSON.'),
     ),
+  );
+
+  const settingsSection = el('div', { class: 'sidebar-settings' },
+    settingsTrigger,
+    settingsPanel,
   );
 
   const bottom = el('div', { class: 'sidebar-bottom' },
