@@ -81,6 +81,12 @@ const TRICKY_STRINGS = [
   '\n ',
   ' \n\n',
   '\n',
+  ' x\n ',
+  '  x\n  ',
+  ' a\nb\n ',
+  ' a\nb\n \n',
+  '\n x\n ',
+  'a \nb',
   'x'.repeat(1100),
 ];
 
@@ -103,6 +109,7 @@ test('emitYaml uses flow style for empty containers and block scalars with chomp
   assert.equal(emitYaml({ a: 'x\ny\n' }), 'a: |\n  x\n  y\n');
   assert.equal(emitYaml({ a: 'x\ny\n\n' }), 'a: |+\n  x\n  y\n\n');
   assert.equal(emitYaml({ a: '  lead\nx' }), 'a: |2-\n    lead\n  x\n');
+  assert.equal(emitYaml({ v: ' x\n ' }), 'v: " x\\n "\n');
 });
 
 test('emitYaml and yamlToJson preserve number literals across both directions', () => {

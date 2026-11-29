@@ -107,6 +107,9 @@ function formatSingleLineString(str) {
 
 function canUseBlockScalar(str) {
   if (!str.includes('\n')) return false;
+  // Trailing spaces on any line (and whitespace-only lines with explicit indent)
+  // are fragile across YAML parsers and whitespace-trimming editors; use double quotes.
+  if (str.endsWith(' ') || str.includes(' \n')) return false;
   let hasVisible = false;
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);
