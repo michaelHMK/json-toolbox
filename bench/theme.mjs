@@ -9,7 +9,7 @@ import { extname, resolve } from 'node:path';
 const { root } = resolveExtension(process.argv[2]?.startsWith('--') ? '.' : process.argv[2]);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const storageKey = 'json-toolbox.theme';
-const pages = ['formatter', 'minify', 'escape', 'unescape', 'compare'];
+const pages = ['formatter', 'minify', 'escape', 'unescape', 'yaml', 'json-from-yaml', 'compare'];
 const modes = ['normal', 'comfort', 'dark'];
 const colors = {
   normal: ['rgb(247, 248, 252)', 'rgb(255, 255, 255)', 'light'],
@@ -110,7 +110,7 @@ try {
       await reopened.close();
     }
   }
-  results.push('Five pages: normal default under a dark OS, three modes, reload/reopen persistence and CSS colors');
+  results.push('Seven pages: normal default under a dark OS, three modes, reload/reopen persistence and CSS colors');
 
   await page.goto(`${base}/formatter.html`);
   await select(page, 'comfort');
@@ -199,9 +199,113 @@ try {
       assert.ok(layout.visible && layout.withinViewport && layout.buttons.every(button => button.fits && button.visible), `${locale}/${width}x${height}: ${JSON.stringify(layout)}`);
       await select(localizedPage, 'comfort');
     }
+    if (locale === 'en' || locale === 'zh_CN' || locale === 'ar') {
+      await localizedPage.setViewportSize({ width: 1280, height: 800 });
+      await localizedPage.locator('#sidebar-toggle').click();
+      await localizedPage.waitForFunction(() => document.documentElement.dataset.sidebar === 'collapsed');
+      await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // Collapsed rail must rely solely on custom bubbles with no native title attributes.
+      const collapsedTitles = await localizedPage.evaluate(() => [...document.querySelectorAll('#sidebar [title]')].map(el => el.id || el.className));
+      assert.deepEqual(collapsedTitles, [], `${locale}: collapsed sidebar must not keep native title attributes`);
+      for (const height of [800, 600]) {
+        await localizedPage.setViewportSize({ width: 1280, height });
+        await localizedPage.mouse.move(600, 200);
+        await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const before = await localizedPage.evaluate(() => {
+          const navLinks = document.querySelectorAll('.nav-link');
+          const lastNav = navLinks[navLinks.length - 1].getBoundingClientRect();
+          const themeRect = document.querySelector('#theme-trigger').getBoundingClientRect();
+          const settingRect = document.querySelector('#settings-trigger').getBoundingClientRect();
+          return {
+            navBottom: Math.round(lastNav.bottom),
+            themeTop: Math.round(themeRect.top),
+            themeHeight: Math.round(themeRect.height),
+            settingTop: Math.round(settingRect.top),
+            settingHeight: Math.round(settingRect.height),
+          };
+        });
+        assert.ok(before.themeTop >= before.navBottom, `${locale}/${height}: collapsed nav overlaps theme trigger: ${JSON.stringify(before)}`);
+        assert.ok(before.settingHeight <= 40, `${locale}/${height}: collapsed setting trigger height bloated: ${JSON.stringify(before)}`);
+        for (const [triggerSelector, tooltipSelector] of [['#theme-trigger', '.theme-trigger-copy'], ['#settings-trigger', '.settings-trigger-copy']]) {
+          const box = await localizedPage.locator(triggerSelector).boundingBox();
+          await localizedPage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+          const after = await localizedPage.evaluate(({ triggerSelector, tooltipSelector }) => {
+            const trigger = document.querySelector(triggerSelector);
+            const tooltip = trigger.querySelector(tooltipSelector);
+            const themeRect = document.querySelector('#theme-trigger').getBoundingClientRect();
+            const settingRect = document.querySelector('#settings-trigger').getBoundingClientRect();
+            const tipRect = tooltip.getBoundingClientRect();
+            return {
+              hovered: trigger.matches(':hover'),
+              themeTop: Math.round(themeRect.top),
+              themeHeight: Math.round(themeRect.height),
+              settingTop: Math.round(settingRect.top),
+              settingHeight: Math.round(settingRect.height),
+              tipLeft: tipRect.left,
+              tipRight: tipRect.right,
+              tipWidth: tipRect.width,
+              childrenFit: [...tooltip.children].every(child => {
+                const r = child.getBoundingClientRect();
+                return r.width > 0 && child.scrollWidth <= Math.ceil(r.width) + 1;
+              }),
+            };
+          }, { triggerSelector, tooltipSelector });
+          assert.equal(after.hovered, true, `${locale}/${height}/${triggerSelector}: hover must stay stable`);
+          assert.deepEqual(
+            [after.themeTop, after.themeHeight, after.settingTop, after.settingHeight],
+            [before.themeTop, before.themeHeight, before.settingTop, before.settingHeight],
+            `${locale}/${height}/${triggerSelector}: hover must not shift collapsed sidebar layout`,
+          );
+          assert.ok(after.tipWidth > 30 && after.tipLeft >= 0 && after.tipRight <= 1280 && after.childrenFit, `${locale}/${height}/${triggerSelector}: tooltip must be visible and unclipped: ${JSON.stringify(after)}`);
+        }
+        // Clicking settings trigger in collapsed mode must open a visible, interactive popover within the viewport.
+        await localizedPage.locator('#settings-trigger').click();
+        await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const popover = await localizedPage.evaluate(() => {
+          const trigger = document.querySelector('#settings-trigger');
+          const panel = document.querySelector('#settings-panel');
+          const toggle = document.querySelector('#auto-format-pages');
+          const panelRect = panel.getBoundingClientRect();
+          const toggleRect = toggle.getBoundingClientRect();
+          const tipStyle = getComputedStyle(trigger.querySelector('.settings-trigger-copy'));
+          return {
+            expanded: trigger.getAttribute('aria-expanded'),
+            open: panel.dataset.open,
+            focused: document.activeElement === toggle,
+            tipHidden: tipStyle.visibility === 'hidden' || tipStyle.opacity === '0',
+            panelVisible: panelRect.width > 180 && panelRect.height > 60 && panelRect.top >= 0 && panelRect.bottom <= innerHeight && panelRect.left >= 0 && panelRect.right <= innerWidth,
+            toggleVisible: toggleRect.width > 150 && toggleRect.height >= 30,
+          };
+        });
+        assert.equal(popover.expanded, 'true', `${locale}/${height}: settings trigger must report expanded`);
+        assert.equal(popover.open, 'true', `${locale}/${height}: settings panel must open`);
+        assert.equal(popover.focused, true, `${locale}/${height}: settings popover must move focus to switch`);
+        assert.equal(popover.tipHidden, true, `${locale}/${height}: settings hover bubble must hide while popover is open`);
+        assert.equal(popover.panelVisible && popover.toggleVisible, true, `${locale}/${height}: settings popover must fit cleanly: ${JSON.stringify(popover)}`);
+        await localizedPage.keyboard.press('Escape');
+        await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        assert.equal(await localizedPage.locator('#settings-trigger').getAttribute('aria-expanded'), 'false');
+      }
+    }
     await localized.close();
   }
-  results.push(`${locales.length} locales at desktop, 1280x500, tablet and 320px: theme labels translated, visible and contained`);
+  results.push(`${locales.length} locales at desktop, 1280x500, tablet and 320px: theme labels translated, visible and contained; collapsed sidebar hover tooltips stay stable without layout shift`);
+
+  const viewerPage = await open(context, 'viewer');
+  for (const mode of modes) {
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [storageKey, mode]);
+    await viewerPage.reload();
+    await viewerPage.waitForFunction((expected) => document.documentElement.dataset.theme === expected, mode);
+    const actual = await viewerPage.evaluate(() => [
+      getComputedStyle(document.body).backgroundColor,
+      getComputedStyle(document.querySelector('.pane')).backgroundColor,
+      getComputedStyle(document.documentElement).colorScheme,
+    ]);
+    assert.deepEqual(actual, colors[mode]);
+  }
+  await viewerPage.close();
+  results.push('viewer.html follows saved theme across normal, comfort and dark modes');
 
   if (process.env.THEME_SCREENSHOT_DIR) {
     const directory = resolve(process.env.THEME_SCREENSHOT_DIR);
