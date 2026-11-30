@@ -104,7 +104,7 @@ bench/                 # Formatting/search/diff/YAML benchmarks and optional bro
 package.json           # Native ES modules and development commands
 STORE_LISTING.md       # Chrome Web Store listing copy, permission justifications, and submission guidance
 PRIVACY.md             # English and Chinese privacy policy hosted in the public repository
-store-assets/          # Store screenshots, promotional images, keyword matrix, and listing copy; excluded from ZIP
+store-assets/          # Store listing copy and keyword matrix; generated PNG/SVG images are gitignored and excluded from ZIP
 dist/                  # Generated extension ZIP and checksum; ignored by Git
 ```
 
@@ -226,6 +226,22 @@ python3 scripts/gen_icons.py
 
 The output directory is `src/icons/`. Existing PNG files are overwritten.
 
+## Generate Store Assets
+
+Store screenshots and promotional images are generated on demand and ignored by Git; `store-assets/` only tracks `listing.txt` files and `keywords.md`.
+
+- **GitHub Actions (recommended)**: trigger **Actions → Generate store assets** manually (`.github/workflows/store-assets.yml`), optionally specifying `locales` (e.g. `en,zh_CN`) or `promos_only`, then download the `store-assets` artifact.
+- **Locally**: requires Playwright, full Chromium (not `chrome-headless-shell`), and fonts covering the target locales (e.g. Noto Sans + Noto Sans CJK on Linux):
+
+```bash
+npm run generate:store-assets
+# Optional: filter locales, generate promos only, or override output directory
+STORE_LOCALES=en,zh_CN npm run generate:store-assets
+npm run generate:store-assets -- --promos-only
+```
+
+See [STORE_LISTING.md](STORE_LISTING.md#图片材料) for full asset specifications and `PLAYWRIGHT_MODULE` / `CHROMIUM_EXECUTABLE` / `STORE_ASSETS_DIR` overrides.
+
 ## Build a Release
 
 For a new version, update `version` in `src/manifest.json` and commit the change. On the repository's **Releases** page, create a release using a tag that points to that commit and click **Publish release**. GitHub Actions builds the tagged extension and attaches `json-toolbox-<version>.zip` and its `.zip.sha256` checksum under **Assets**. The filename uses the manifest version.
@@ -246,7 +262,7 @@ Before uploading to the Chrome Web Store, extract the ZIP to a new directory, lo
 1. Register an account in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole/), read and accept the agreement, and pay the one-time registration fee shown there. See the [registration instructions](https://developer.chrome.com/docs/webstore/register).
 2. Set your publisher name, verify your contact email, and complete the account details requested by the dashboard. Enable two-step verification on your Google account, as required by the [publishing policy](https://developer.chrome.com/docs/webstore/program-policies/two-step-verification).
 3. Use the [public privacy policy URL](https://github.com/michaelHMK/json-toolbox/blob/main/PRIVACY.md), hosted in this repository. To update the public policy, edit [PRIVACY.md](PRIVACY.md) and merge the change into `main` through a pull request. Confirm that the link is accessible in a signed-out browser window before submitting.
-4. Create a store listing and upload the extension ZIP from `dist/`. Follow [STORE_LISTING.md](STORE_LISTING.md) for English and Chinese descriptions, privacy declarations, and testing instructions. Upload the images for each language from `store-assets/`.
+4. Create a store listing and upload the extension ZIP from `dist/`. Follow [STORE_LISTING.md](STORE_LISTING.md) for localized descriptions, privacy declarations, and testing instructions. Generate the store images on demand via `npm run generate:store-assets` or download the `store-assets` artifact from **Actions → Generate store assets**, then upload the images for each language.
 5. Choose distribution regions and public visibility, review the preview, and submit for review. You can publish automatically after approval or publish manually; see the [official publishing process](https://developer.chrome.com/docs/webstore/publish).
 
 ### Pre-Upload Functional Checklist

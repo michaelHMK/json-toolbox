@@ -2,6 +2,7 @@
 // PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs \
 // CHROMIUM_EXECUTABLE=/path/to/full/chromium node scripts/store-assets/generate.mjs
 // Optional: STORE_LOCALES=en,zh_CN to regenerate selected locales only.
+// Optional: STORE_ASSETS_DIR=/path/to/output to write images outside store-assets/.
 // Add --promos-only to update promotional images without recapturing screenshots.
 // Extension loading requires full Chromium, not chrome-headless-shell.
 import assert from 'node:assert/strict';
@@ -13,13 +14,15 @@ import { FONTS, writePromoSources } from './promos.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const assets = join(projectRoot, 'store-assets');
+const rawAssetsDir = (process.env.STORE_ASSETS_DIR || '').trim();
+const assets = rawAssetsDir ? resolve(rawAssetsDir) : join(projectRoot, 'store-assets');
 const root = join(projectRoot, 'src');
 const executablePath = process.env.CHROMIUM_EXECUTABLE;
 const available = (await readdir(join(root, '_locales'), { withFileTypes: true }))
   .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-const locales = process.env.STORE_LOCALES
-  ? [...new Set(process.env.STORE_LOCALES.split(',').map((locale) => locale.trim()))]
+const rawLocales = (process.env.STORE_LOCALES || '').trim();
+const locales = rawLocales && rawLocales.toLowerCase() !== 'all'
+  ? [...new Set(rawLocales.split(',').map((locale) => locale.trim()).filter(Boolean))]
   : available;
 assert(locales.length && locales.every((locale) => available.includes(locale)),
   `STORE_LOCALES must use catalog directories: ${available.join(', ')}`);

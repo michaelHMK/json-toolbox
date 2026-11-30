@@ -8,6 +8,7 @@
     "check:release": "python3 scripts/build_release.py --check",
     "build:release": "python3 scripts/build_release.py",
     "generate:icons": "python3 scripts/gen_icons.py",
+    "generate:store-assets": "node scripts/store-assets/generate.mjs",
     "bench:performance": "node bench/performance.mjs",
     "bench:budget": "node --expose-gc bench/format.mjs --size-mib=25 --samples=3 --assert-ratio=3"
   }

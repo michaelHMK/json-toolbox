@@ -126,7 +126,8 @@ Large inputs and results remain in memory; performance depends on your device an
 ## 图片材料
 
 - 商店图标：[src/icons/icon128.png](src/icons/icon128.png)，128×128 PNG，图案 96×96，四周 16px 透明留白。
-- 每种语言的目录包含 5 张 1280×800 实际界面加顶部本地化标语截图、2 张本地化宣传图及一份 `listing.txt`。
+- 仓库仅跟踪各语言的纯文本上架文案 `store-assets/<locale>/listing.txt` 与 [store-assets/keywords.md](store-assets/keywords.md)；截图和宣传图（`.png` / `.svg`）均由脚本按需生成并已被 `.gitignore` 忽略，不提交进 Git 仓库。
+- 生成后，每种语言的目录会包含 5 张 1280×800 实际界面加顶部本地化标语截图、2 张本地化宣传图（及对应 SVG 源文件），并与已跟踪的 `listing.txt` 位于同一目录。
 - 截图顶部标语保存在 [scripts/store-assets/captions.json](scripts/store-assets/captions.json)（独立于 `src/_locales/`，避免触发翻译键未使用门禁），20 国关键词映射与母语复核清单保存在 [store-assets/keywords.md](store-assets/keywords.md)。
 - 截图覆盖正常、护眼和暗色三种模式，以及当前带缩略预览的外观选择弹窗；正常仍是首次打开的默认模式。
 - 宣传图同时突出高性能、隐私和本地处理；大图强调针对大 JSON 的优化，不承诺具体耗时或性能排名。
@@ -170,26 +171,39 @@ Large inputs and results remain in memory; performance depends on your device an
 | `promo-1400x560.png` | 大型宣传图 | 1400×560 |
 | `listing.txt` | 名称、简短描述及详细描述 | UTF-8 纯文本 |
 
-保留根路径英文宣传图 [store-assets/promo-440x280.png](store-assets/promo-440x280.png) 和 [store-assets/promo-1400x560.png](store-assets/promo-1400x560.png)，兼容现有引用；英文详情页也可直接使用 `store-assets/en/` 内的对应文件。
+生成英文（`en`）素材时，脚本会同步在输出目录根路径写入一份 `promo-440x280.png` 和 `promo-1400x560.png`（对应 `store-assets/en/` 内的同名文件），方便兼容旧路径引用。
 
-修改名称或界面后，可重新生成全部图片。需要本地已有 Playwright 和支持扩展的完整 Chromium（不能使用 `chrome-headless-shell`）：
+### 按需生成商店图片
+
+#### 方式一：GitHub Actions 按需生成（推荐）
+
+无需本地安装 Chromium 或多语种字体。在仓库的 **Actions → Generate store assets** 页面点击 **Run workflow**（对应 [.github/workflows/store-assets.yml](.github/workflows/store-assets.yml)）：
+
+- `locales`：留空生成全部 20 个语言及地区，或填写逗号分隔的目录名（如 `en,zh_CN`）
+- `promos_only`：勾选时仅生成宣传图，跳过每语言 5 张界面截图
+
+运行完成后从该次 workflow 的 **Artifacts** 下载 `store-assets` 压缩包（保留 14 天）。
+
+#### 方式二：本地按需生成
+
+需要本地已有 Playwright、支持扩展的完整 Chromium（不能使用 `chrome-headless-shell`），以及对应语种字体（如 Linux 上的 `fonts-noto-core` 与 `fonts-noto-cjk`）：
 
 ```bash
 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs \
 CHROMIUM_EXECUTABLE=/path/to/full/chromium \
-node scripts/store-assets/generate.mjs
+npm run generate:store-assets
 ```
 
-若 Playwright 可直接导入且已安装其完整 Chromium，可省略对应环境变量。脚本从 `src/` 加载扩展，将全部 20 个语言及地区版本的截图与宣传图写入 `store-assets/`。仅更新部分语言时，可用逗号分隔的 `STORE_LOCALES` 筛选：
+若 Playwright 可直接导入且已安装其完整 Chromium，可省略对应环境变量。脚本从 `src/` 加载扩展，默认将生成的截图与宣传图写入 `store-assets/`（已通过 `.gitignore` 忽略 `.png` / `.svg`）；也可通过 `STORE_ASSETS_DIR=/path/to/output` 输出到其他目录。仅更新部分语言时，可用逗号分隔的 `STORE_LOCALES` 筛选：
 
 ```bash
-STORE_LOCALES=en,zh_CN node scripts/store-assets/generate.mjs
+STORE_LOCALES=en,zh_CN npm run generate:store-assets
 ```
 
-仅调整宣传图时，可保留现有界面截图：
+仅生成宣传图时：
 
 ```bash
-node scripts/store-assets/generate.mjs --promos-only
+npm run generate:store-assets -- --promos-only
 ```
 
 `listing.txt` 是供上架时复制的独立文案，不会随图片生成自动翻译；修改功能或 `src/_locales/` 中的名称、简介后，应同步检查对应文案。

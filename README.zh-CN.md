@@ -104,7 +104,7 @@ bench/                 # 格式化/搜索/对比/YAML 算法基准与可选浏�
 package.json           # 原生 ES modules 与开发命令
 STORE_LISTING.md       # Chrome 商店上架文案、权限理由与表单说明
 PRIVACY.md             # 中英文隐私政策（由当前公开仓库托管）
-store-assets/          # 商店截图、宣传图、关键词清单与上架文案（不打进扩展 ZIP）
+store-assets/          # 商店上架文案与关键词清单；生成的 PNG/SVG 图片已加入 Git 忽略规则，且不打进扩展 ZIP
 dist/                  # 生成的扩展 ZIP 与校验文件，已加入 Git 忽略规则
 ```
 
@@ -226,6 +226,22 @@ python3 scripts/gen_icons.py
 
 输出目录为 `src/icons/`（会覆盖现有 PNG）。
 
+## 按需生成商店图片
+
+商店截图与宣传图按需生成并已加入 Git 忽略规则，`store-assets/` 仅跟踪各语言的 `listing.txt` 与 `keywords.md`。
+
+- **GitHub Actions（推荐）**：在仓库 **Actions → Generate store assets** 手动触发（`.github/workflows/store-assets.yml`），可按需填写 `locales`（如 `en,zh_CN`）或勾选 `promos_only`，运行完成后下载 `store-assets` Artifact。
+- **本地生成**：需要本地已有 Playwright、完整 Chromium（不能使用 `chrome-headless-shell`）及对应语种字体（如 Linux 上的 `fonts-noto-core`、`fonts-noto-cjk`）：
+
+```bash
+npm run generate:store-assets
+# 可选：仅生成部分语言，或仅生成宣传图
+STORE_LOCALES=en,zh_CN npm run generate:store-assets
+npm run generate:store-assets -- --promos-only
+```
+
+完整素材规格及 `PLAYWRIGHT_MODULE` / `CHROMIUM_EXECUTABLE` / `STORE_ASSETS_DIR` 环境变量见 [STORE_LISTING.md](STORE_LISTING.md#图片材料)。
+
 ## 打包发布
 
 发布新版本时，先更新 `src/manifest.json` 中的 `version` 并提交。在仓库的 **Releases** 页面创建 Release，选择指向该提交的标签，点击 **Publish release**。GitHub Actions 会打包该标签对应的扩展，并将 `json-toolbox-<version>.zip` 和对应的 `.zip.sha256` 校验文件上传到该 Release 的 **Assets**。文件名中的版本号取自 `manifest.json`。
@@ -246,7 +262,7 @@ python3 scripts/build_release.py
 1. 在 [Chrome Web Store 开发者控制台](https://chrome.google.com/webstore/devconsole/)注册账号，阅读并接受协议，支付页面显示的一次性注册费。参见[注册说明](https://developer.chrome.com/docs/webstore/register)。
 2. 填写发布者名称并验证联系邮箱，按控制台提示完成账号信息。为 Google 账号启用两步验证；这是发布前的[官方要求](https://developer.chrome.com/docs/webstore/program-policies/two-step-verification)。
 3. 隐私政策由当前公开仓库托管：填写 [公开隐私政策网址](https://github.com/michaelHMK/json-toolbox/blob/main/PRIVACY.md)。修改本地 [PRIVACY.md](PRIVACY.md) 后，通过 PR 合并到 `main` 分支即可更新公开版本；上传商店前用未登录窗口确认链接可访问。
-4. 新建商店条目，上传 `dist/` 下的扩展 ZIP，按 [STORE_LISTING.md](STORE_LISTING.md) 填写中英文描述、隐私表单和测试说明，并上传 `store-assets/` 下对应语言的图片。
+4. 新建商店条目，上传 `dist/` 下的扩展 ZIP，按 [STORE_LISTING.md](STORE_LISTING.md) 填写各语言描述、隐私表单和测试说明，并通过 `npm run generate:store-assets` 本地生成或从 **Actions → Generate store assets** 下载对应语言的商店图片后上传。
 5. 选择分发地区和公开可见性，检查预览后提交审核。可选择审核通过后自动发布或自行发布，参见[官方发布流程](https://developer.chrome.com/docs/webstore/publish)。
 
 ### 上传前功能检查
