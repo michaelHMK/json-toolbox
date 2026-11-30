@@ -203,6 +203,12 @@ STORE_LOCALES=en,zh_CN npm run generate:store-assets
 npm run generate:store-assets -- --promos-only
 ```
 
+上传完成后如需清理本地生成的图片（保留各语言 `listing.txt` 与 `keywords.md`）：
+
+```bash
+npm run clean:store-assets
+```
+
 `listing.txt` 是供上架时复制的独立文案，不会随图片生成自动翻译；修改功能或 `src/_locales/` 中的名称、简介后，应同步检查对应文案。
 
 每个 `.json` 导入文件的上限为 50 MiB（`YAML → JSON` 输入及 `.yaml`/`.yml` 文件上限为 10 MiB）。导入、粘贴或拖放后的输入超过 262,144 个 UTF-16 码元（`text.length > 256 * 1024`）时，会自动在大文本编辑器中打开，全文都可修改。

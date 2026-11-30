@@ -235,9 +235,10 @@ python3 scripts/gen_icons.py
 
 ```bash
 npm run generate:store-assets
-# 可选：仅生成部分语言，或仅生成宣传图
+# 可选：仅生成部分语言、仅生成宣传图或清理已生成的本地图片
 STORE_LOCALES=en,zh_CN npm run generate:store-assets
 npm run generate:store-assets -- --promos-only
+npm run clean:store-assets
 ```
 
 完整素材规格及 `PLAYWRIGHT_MODULE` / `CHROMIUM_EXECUTABLE` / `STORE_ASSETS_DIR` 环境变量见 [STORE_LISTING.md](STORE_LISTING.md#图片材料)。

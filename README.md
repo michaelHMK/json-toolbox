@@ -235,9 +235,10 @@ Store screenshots and promotional images are generated on demand and ignored by 
 
 ```bash
 npm run generate:store-assets
-# Optional: filter locales, generate promos only, or override output directory
+# Optional: filter locales, generate promos only, or clean generated images
 STORE_LOCALES=en,zh_CN npm run generate:store-assets
 npm run generate:store-assets -- --promos-only
+npm run clean:store-assets
 ```
 
 See [STORE_LISTING.md](STORE_LISTING.md#图片材料) for full asset specifications and `PLAYWRIGHT_MODULE` / `CHROMIUM_EXECUTABLE` / `STORE_ASSETS_DIR` overrides.
