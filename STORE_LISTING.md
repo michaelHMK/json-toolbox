@@ -128,7 +128,7 @@ Large inputs and results remain in memory; performance depends on your device an
 - 商店图标：[src/icons/icon128.png](src/icons/icon128.png)，128×128 PNG，图案 96×96，四周 16px 透明留白。
 - 仓库仅跟踪各语言的纯文本上架文案 `store-assets/<locale>/listing.txt` 与 [store-assets/keywords.md](store-assets/keywords.md)；截图和宣传图（`.png` / `.svg`）均由脚本按需生成并已被 `.gitignore` 忽略，不提交进 Git 仓库。
 - 生成后，每种语言的目录会包含 5 张 1280×800 实际界面加顶部本地化标语截图、2 张本地化宣传图（及对应 SVG 源文件），并与已跟踪的 `listing.txt` 位于同一目录。
-- 截图顶部标语保存在 [scripts/store-assets/captions.json](scripts/store-assets/captions.json)（独立于 `src/_locales/`，避免触发翻译键未使用门禁），20 国关键词映射与母语复核清单保存在 [store-assets/keywords.md](store-assets/keywords.md)。
+- 截图顶部标语保存在 [scripts/store-assets/captions.json](scripts/store-assets/captions.json)（独立于 `src/_locales/`，避免触发翻译键未使用门禁），19 个语言版本的关键词映射与母语复核清单保存在 [store-assets/keywords.md](store-assets/keywords.md)。
 - 截图覆盖正常、护眼和暗色三种模式，以及当前带缩略预览的外观选择弹窗；正常仍是首次打开的默认模式。
 - 宣传图同时突出高性能、隐私和本地处理；大图强调针对大 JSON 的优化，不承诺具体耗时或性能排名。
 - 截图展示真实功能，不添加无法验证的速度或排名承诺。尺寸依据[官方图片规范](https://developer.chrome.com/docs/webstore/images)。
@@ -154,9 +154,6 @@ Large inputs and results remain in memory; performance depends on your device an
 | Русский | [store-assets/ru/](store-assets/ru/) | [listing.txt](store-assets/ru/listing.txt)：俄语详情页 |
 | العربية | [store-assets/ar/](store-assets/ar/) | [listing.txt](store-assets/ar/listing.txt)：阿拉伯语详情页 |
 | 繁體中文（台灣） | [store-assets/zh_TW/](store-assets/zh_TW/) | [listing.txt](store-assets/zh_TW/listing.txt)：繁体中文详情页 |
-| 繁體中文（香港） | [store-assets/zh_HK/](store-assets/zh_HK/) | [listing.txt](store-assets/zh_HK/listing.txt)：香港用语文案与素材备存 |
-
-目前[官方支持语言表](https://developer.chrome.com/docs/extensions/reference/api/i18n#locales)列出 `zh_TW`，未列出 `zh_HK`。香港用语文案和图片保留供适用渠道使用；若商店控制台没有香港选项，使用繁体中文选项及对应的 `zh_TW` 材料。
 
 每个语言目录使用相同的文件名：
 
@@ -179,7 +176,7 @@ Large inputs and results remain in memory; performance depends on your device an
 
 无需本地安装 Chromium 或多语种字体。在仓库的 **Actions → Generate store assets** 页面点击 **Run workflow**（对应 [.github/workflows/store-assets.yml](.github/workflows/store-assets.yml)）：
 
-- `locales`：留空生成全部 20 个语言及地区，或填写逗号分隔的目录名（如 `en,zh_CN`）
+- `locales`：留空生成全部 19 个语言及地区，或填写逗号分隔的目录名（如 `en,zh_CN`）
 - `promos_only`：勾选时仅生成宣传图，跳过每语言 5 张界面截图
 
 运行完成后从该次 workflow 的 **Artifacts** 下载 `store-assets` 压缩包（保留 14 天）。

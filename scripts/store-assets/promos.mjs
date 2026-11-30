@@ -137,19 +137,11 @@ const COPY = {
     device: '所有資料都在你的裝置上處理。',
     featureSizes: [17, 35],
   },
-  zh_HK: {
-    header: '專為大型 JSON 優化',
-    features: '格式化 · 比較 · YAML · 網頁美化',
-    valueProposition: '高效能 · 重視私隱 · 本機處理',
-    device: '所有數據都在你的裝置上處理。',
-    featureSizes: [17, 35],
-  },
 };
 
 export const FONTS = {
   zh_CN: 'Noto Sans CJK SC, Microsoft YaHei, sans-serif',
   zh_TW: 'Noto Sans CJK TC, Microsoft JhengHei, sans-serif',
-  zh_HK: 'Noto Sans CJK HK, Noto Sans CJK TC, Microsoft JhengHei, sans-serif',
   ja: 'Noto Sans CJK JP, Yu Gothic, sans-serif',
   ko: 'Noto Sans CJK KR, Malgun Gothic, sans-serif',
   ar: 'Noto Sans Arabic, Arial, sans-serif',

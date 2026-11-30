@@ -49,7 +49,7 @@ Auto-formatting web pages is **off by default**, so installed extensions never t
 - **Local `file://` JSON**: Chrome additionally requires turning on **Allow access to file URLs** on the extension's `chrome://extensions/` details page.
 - **Isolated viewer & fallback**: qualifying JSON pages render in an embedded `viewer.html` frame (`use_dynamic_url: true`, sharing your theme) with **Formatted / Raw** view toggle, search, **Copy result**, and **Open in JSON Toolbox**. On sites with strict `Cross-Origin-Embedder-Policy: require-corp` headers that block extension frames, a lightweight banner keeps the raw page intact and offers **Open in JSON Toolbox**.
 
-Use the sidebar to switch between tools; on desktop it can also collapse into a compact icon rail to free up workspace width, and its state is remembered locally. The interface includes 20 locale catalogs in `src/_locales/`: English (`en`), Simplified Chinese (`zh_CN`), Traditional Chinese for Taiwan (`zh_TW`) and Hong Kong (`zh_HK`), Japanese (`ja`), Korean (`ko`), German (`de`), French (`fr`), Spanish (`es`) and Latin American Spanish (`es_419`), Portuguese for Brazil (`pt_BR`) and Portugal (`pt_PT`), Russian (`ru`), Arabic (`ar`), Indonesian (`id`), Vietnamese (`vi`), Italian (`it`), Romanian (`ro`), Turkish (`tr`), and Polish (`pl`). Chrome chooses translations from its UI language, with English as the default. Static page text also falls back to English when the extension API is unavailable. Arabic uses a right-to-left interface; JSON input, output, and trees remain left-to-right.
+Use the sidebar to switch between tools; on desktop it can also collapse into a compact icon rail to free up workspace width, and its state is remembered locally. The interface includes 19 locale catalogs in `src/_locales/`: English (`en`), Simplified Chinese (`zh_CN`), Traditional Chinese (`zh_TW`), Japanese (`ja`), Korean (`ko`), German (`de`), French (`fr`), Spanish (`es`) and Latin American Spanish (`es_419`), Portuguese for Brazil (`pt_BR`) and Portugal (`pt_PT`), Russian (`ru`), Arabic (`ar`), Indonesian (`id`), Vietnamese (`vi`), Italian (`it`), Romanian (`ro`), Turkish (`tr`), and Polish (`pl`). Chrome chooses translations from its UI language, with English as the default. Static page text also falls back to English when the extension API is unavailable. Arabic uses a right-to-left interface; JSON input, output, and trees remain left-to-right.
 
 Choose **Normal**, **Eye comfort**, or **Dark** under **Appearance** in the sidebar. The default is Normal. Your choice is remembered locally across tool pages and after reopening the extension.
 
@@ -92,7 +92,7 @@ src/                   # Complete extension; load this directory in Chrome
     components/        # Navigation, theme picker, controls, editor, tree, text view
     pages/             # Formatter, comparison, and viewer page styles
   icons/               # Extension icons referenced by the manifest
-  _locales/            # Translations (20 locales)
+  _locales/            # Translations (19 locales)
 scripts/
   build_release.py     # Release validation and allowlist packaging using Python's standard library
   gen_icons.py         # Regenerate PNG files in src/icons/ (optional)

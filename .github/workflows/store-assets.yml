@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       locales:
-        description: 'Comma-separated locale codes (e.g. en,zh_CN), or leave empty for all 20 locales'
+        description: 'Comma-separated locale codes (e.g. en,zh_CN), or leave empty for all 19 locales'
         required: false
         default: ''
         type: string
