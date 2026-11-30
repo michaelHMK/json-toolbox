@@ -104,7 +104,7 @@ bench/                 # Formatting/search/diff/YAML benchmarks and optional bro
 package.json           # Native ES modules and development commands
 STORE_LISTING.md       # Chrome Web Store listing copy, permission justifications, and submission guidance
 PRIVACY.md             # English and Chinese privacy policy hosted in the public repository
-store-assets/          # Store listing copy and keyword matrix; generated PNG/SVG images are gitignored and excluded from ZIP
+store-assets/          # Store listing copy and keyword matrix; generated PNG images are gitignored and excluded from ZIP
 dist/                  # Generated extension ZIP and checksum; ignored by Git
 ```
 

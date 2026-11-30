@@ -104,7 +104,7 @@ bench/                 # 格式化/搜索/对比/YAML 算法基准与可选浏�
 package.json           # 原生 ES modules 与开发命令
 STORE_LISTING.md       # Chrome 商店上架文案、权限理由与表单说明
 PRIVACY.md             # 中英文隐私政策（由当前公开仓库托管）
-store-assets/          # 商店上架文案与关键词清单；生成的 PNG/SVG 图片已加入 Git 忽略规则，且不打进扩展 ZIP
+store-assets/          # 商店上架文案与关键词清单；生成的 PNG 图片已加入 Git 忽略规则，且不打进扩展 ZIP
 dist/                  # 生成的扩展 ZIP 与校验文件，已加入 Git 忽略规则
 ```
 

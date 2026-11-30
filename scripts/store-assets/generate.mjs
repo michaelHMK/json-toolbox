@@ -3,15 +3,17 @@
 // CHROMIUM_EXECUTABLE=/path/to/full/chromium node scripts/store-assets/generate.mjs
 // Optional: STORE_LOCALES=en,zh_CN to regenerate selected locales only.
 // Optional: STORE_ASSETS_DIR=/path/to/output to write images outside store-assets/.
+// Optional: STORE_CONCURRENCY=4 to override parallel worker count.
 // Add --promos-only to update promotional images without recapturing screenshots.
 // Extension loading requires full Chromium, not chrome-headless-shell.
 import assert from 'node:assert/strict';
 import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { FONTS, writePromoSources } from './promos.mjs';
+import { fileURLToPath } from 'node:url';
+import { FONTS, buildPromoSources } from './promos.mjs';
 
+const startedAt = performance.now();
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const rawAssetsDir = (process.env.STORE_ASSETS_DIR || '').trim();
@@ -34,8 +36,14 @@ for (const locale of locales) {
     `Missing screenshot captions for ${locale}`,
   );
 }
-const output = [];
 const promosOnly = process.argv.includes('--promos-only');
+const defaultConcurrency = promosOnly
+  ? Math.min(locales.length, Math.max(1, Math.min(8, availableParallelism())))
+  : Math.min(locales.length, Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2) || 1)));
+const rawConcurrency = (process.env.STORE_CONCURRENCY || '').trim();
+const concurrency = rawConcurrency ? Number(rawConcurrency) : defaultConcurrency;
+assert(Number.isInteger(concurrency) && concurrency >= 1,
+  'STORE_CONCURRENCY must be a positive integer');
 
 const OBSOLETE_SCREENSHOTS = [
   '01-formatter-tree.png',
@@ -126,27 +134,56 @@ function buildLargeDataset() {
   return Buffer.from(prefix + tail + footer, 'utf8');
 }
 
-const largeDatasetBuffer = promosOnly ? null : buildLargeDataset();
-
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[char]);
 }
 
-async function capture(page, name, width, height) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await page.mouse.move(0, 0);
+async function capture(page, name, width, height, localeOutput, { waitForRender = true } = {}) {
+  if (waitForRender) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.mouse.move(0, 0);
+  }
   const path = join(assets, name);
-  await page.screenshot({ path, animations: 'disabled', caret: 'hide' });
-  const png = await readFile(path);
+  const png = await page.screenshot({ path, animations: 'disabled', caret: 'hide' });
   assert.equal(png.readUInt32BE(16), width, `${name}: width`);
   assert.equal(png.readUInt32BE(20), height, `${name}: height`);
-  output.push({ file: name, width, height });
+  localeOutput.push({ file: name, width, height });
 }
 
-async function captureCaptioned(canvasPage, rawBuffer, name, { locale, caption, browserUrl = null }) {
+async function renderPromos(page, directory, promos, localeOutput) {
+  for (const oldSvg of ['promo-440x280.svg', 'promo-1400x560.svg']) {
+    await rm(join(assets, directory, oldSvg), { force: true });
+  }
+  for (const { png, width, height, source } of promos) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`);
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await page.evaluate(() => [...document.querySelectorAll('text')].flatMap((element) => {
+      const box = element.getBBox();
+      const width = document.documentElement.viewBox.baseVal.width;
+      const maxWidth = Number(element.dataset.maxWidth || width);
+      const minX = Number(element.dataset.minX || 0);
+      const maxX = Number(element.dataset.maxX || width);
+      return box.x < minX - 1 || box.x + box.width > maxX + 1 || box.width > maxWidth + 1
+        ? [{ text: element.textContent, x: box.x, width: box.width, maxWidth }] : [];
+    }));
+    assert.deepEqual(overflow, [], `${png}: text must fit`);
+    await capture(page, png, width, height, localeOutput);
+  }
+  if (directory === 'en') {
+    for (const oldSvg of ['promo.svg', 'promo-1400x560.svg']) {
+      await rm(join(assets, oldSvg), { force: true });
+    }
+    for (const name of ['promo-440x280.png', 'promo-1400x560.png']) {
+      await copyFile(join(assets, 'en', name), join(assets, name));
+    }
+  }
+}
+
+async function captureCaptioned(canvasPage, rawBuffer, name, { locale, caption, browserUrl = null }, localeOutput) {
   const rtl = locale === 'ar';
   const font = FONTS[locale] || 'Arial, "Noto Sans", sans-serif';
   const imgSrc = `data:image/png;base64,${rawBuffer.toString('base64')}`;
@@ -219,7 +256,6 @@ async function captureCaptioned(canvasPage, rawBuffer, name, { locale, caption, 
   </main>
 </body>
 </html>`;
-  await canvasPage.setViewportSize({ width: 1280, height: 800 });
   await canvasPage.setContent(html, { waitUntil: 'load' });
   await canvasPage.evaluate(() => document.fonts.ready);
   await canvasPage.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -234,7 +270,7 @@ async function captureCaptioned(canvasPage, rawBuffer, name, { locale, caption, 
     return issues;
   });
   assert.deepEqual(overflow, [], `${name}: caption layout must fit`);
-  await capture(canvasPage, name, 1280, 800);
+  await capture(canvasPage, name, 1280, 800, localeOutput, { waitForRender: false });
 }
 
 async function verifyCatalog(page, catalog, locale) {
@@ -298,31 +334,75 @@ async function waitForOutput(page) {
   await page.waitForFunction(() => document.querySelector('#busy').hidden && Boolean(document.querySelector('#output-text').textContent));
 }
 
-const tempRoot = await mkdtemp(join(tmpdir(), 'json-toolbox-store-ext-'));
-const extCopy = join(tempRoot, 'ext');
-await cp(root, extCopy, { recursive: true });
-const manifestPath = join(extCopy, 'manifest.json');
-const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-manifest.host_permissions = ['http://*/*', 'https://*/*'];
-await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
-
-try {
-  for (const directory of locales) {
-    const catalog = JSON.parse(await readFile(join(root, '_locales', directory, 'messages.json'), 'utf8'));
-    const message = (key) => catalog[key].message;
-    const brand = message('appName');
-    const locale = directory === 'en' ? 'en-US' : directory.replace('_', '-');
-    await mkdir(join(assets, directory), { recursive: true });
-    if (!promosOnly) {
-      for (const oldFile of OBSOLETE_SCREENSHOTS) {
-        await rm(join(assets, directory, oldFile), { force: true });
+async function runPool(items, limit, workerFn) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  let firstError = null;
+  async function runWorker() {
+    while (!firstError) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await workerFn(items[index], index);
+      } catch (error) {
+        if (!firstError) firstError = error;
+        return;
       }
     }
-    const promos = await writePromoSources(assets, directory, catalog);
-    const profile = await mkdtemp(join(tmpdir(), 'json-toolbox-store-'));
-    let context;
-    try {
-      context = await chromium.launchPersistentContext(profile, {
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => runWorker()));
+  if (firstError) throw firstError;
+  return results;
+}
+
+async function generateLocalePromos(compositorBrowser, directory) {
+  const catalog = JSON.parse(await readFile(join(root, '_locales', directory, 'messages.json'), 'utf8'));
+  const locale = directory === 'en' ? 'en-US' : directory.replace('_', '-');
+  await mkdir(join(assets, directory), { recursive: true });
+  const promos = buildPromoSources(directory, catalog);
+  const localeOutput = [];
+  const context = await compositorBrowser.newContext({
+    locale,
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+    viewport: { width: 1400, height: 560 },
+    deviceScaleFactor: 1,
+  });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await renderPromos(page, directory, promos, localeOutput);
+    assert.deepEqual(errors, [], `${locale}: browser errors`);
+  } finally {
+    await context.close();
+  }
+  console.log(`${directory}: generated 2 promotional images`);
+  return localeOutput;
+}
+
+async function generateLocaleFull(compositorBrowser, directory, { extCopy, largeDatasetPath }) {
+  const catalog = JSON.parse(await readFile(join(root, '_locales', directory, 'messages.json'), 'utf8'));
+  const message = (key) => catalog[key].message;
+  const brand = message('appName');
+  const locale = directory === 'en' ? 'en-US' : directory.replace('_', '-');
+  await mkdir(join(assets, directory), { recursive: true });
+  for (const oldFile of OBSOLETE_SCREENSHOTS) {
+    await rm(join(assets, directory, oldFile), { force: true });
+  }
+  const promos = buildPromoSources(directory, catalog);
+  const profile = await mkdtemp(join(tmpdir(), 'json-toolbox-store-'));
+  const localeOutput = [];
+  let extContext;
+  let canvasContext;
+  // Keep promos and caption compositing in a separate browser context so the
+  // extension page remains the sole foreground tab and avoids Chromium's 1 Hz
+  // background-tab requestAnimationFrame throttling.
+  let pendingCanvas = Promise.resolve();
+  try {
+    const errors = [];
+    await Promise.all([
+      chromium.launchPersistentContext(profile, {
         ...(executablePath ? { executablePath } : { channel: 'chromium' }),
         headless: true,
         locale,
@@ -332,199 +412,228 @@ try {
         deviceScaleFactor: 1,
         env: { ...process.env, LANG: locale.replace('-', '_') + '.UTF-8', LANGUAGE: locale.replace('-', '_') },
         args: [`--lang=${locale}`, `--disable-extensions-except=${extCopy}`, `--load-extension=${extCopy}`],
-      });
-      const isBg = (w) => /^chrome-extension:\/\/[^/]+\/background\.js$/.test(w.url());
-      const worker = context.serviceWorkers().find(isBg)
-        || await context.waitForEvent('serviceworker', { predicate: isBg, timeout: 15000 });
-      const extensionId = new URL(worker.url()).hostname;
-      const base = `chrome-extension://${extensionId}`;
-      const page = await context.newPage();
-      const canvasPage = await context.newPage();
-      const errors = [];
-      page.on('pageerror', (error) => errors.push(error.message));
-      canvasPage.on('pageerror', (error) => errors.push(error.message));
+      }).then((ctx) => { extContext = ctx; }),
+      compositorBrowser.newContext({
+        locale,
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 1,
+      }).then((ctx) => { canvasContext = ctx; }),
+    ]);
+    const canvasPage = await canvasContext.newPage();
+    canvasPage.on('pageerror', (error) => errors.push(error.message));
 
-      for (const { svg, png, width, height } of promos) {
-        await page.setViewportSize({ width, height });
-        await page.goto(pathToFileURL(join(assets, svg)).href);
-        await page.evaluate(() => document.fonts.ready);
-        const overflow = await page.evaluate(() => [...document.querySelectorAll('text')].flatMap((element) => {
-          const box = element.getBBox();
-          const width = document.documentElement.viewBox.baseVal.width;
-          const maxWidth = Number(element.dataset.maxWidth || width);
-          const minX = Number(element.dataset.minX || 0);
-          const maxX = Number(element.dataset.maxX || width);
-          return box.x < minX - 1 || box.x + box.width > maxX + 1 || box.width > maxWidth + 1
-            ? [{ text: element.textContent, x: box.x, width: box.width, maxWidth }] : [];
-        }));
-        assert.deepEqual(overflow, [], `${svg}: text must fit`);
-        await capture(page, png, width, height);
-      }
-      if (directory === 'en') {
-        for (const [source, target] of [
-          ['promo-440x280.svg', 'promo.svg'],
-          ['promo-1400x560.svg', 'promo-1400x560.svg'],
-          ['promo-440x280.png', 'promo-440x280.png'],
-          ['promo-1400x560.png', 'promo-1400x560.png'],
-        ]) await copyFile(join(assets, 'en', source), join(assets, target));
-      }
-      if (promosOnly) {
-        assert.deepEqual(errors, [], `${locale}: browser errors`);
-        console.log(`${directory}: generated 2 promotional images`);
-        continue;
-      }
+    const queueCanvas = (task) => {
+      pendingCanvas = pendingCanvas.then(task);
+      pendingCanvas.catch(() => {});
+    };
 
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto(base + '/formatter.html');
-      await verifyCatalog(page, catalog, directory);
-      assert.equal(await page.locator('html').getAttribute('data-theme'), 'normal');
-      assert.equal(await page.locator('html').getAttribute('dir'), directory === 'ar' ? 'rtl' : 'ltr');
-      assert.equal(await page.locator('.brand-name').textContent(), brand);
+    queueCanvas(async () => {
+      await renderPromos(canvasPage, directory, promos, localeOutput);
+      await canvasPage.setViewportSize({ width: 1280, height: 800 });
+      await canvasPage.goto('about:blank');
+    });
 
-      // 1. Auto-format API JSON response page (normal theme)
-      await worker.evaluate(() => syncAutoFormatScript());
-      await context.route('https://api.github.com/repos/michaelHMK/json-toolbox', async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json; charset=utf-8',
-          body: API_SAMPLE_JSON,
-        });
-      });
-      await page.goto('https://api.github.com/repos/michaelHMK/json-toolbox');
-      await page.waitForSelector('#json-toolbox-viewer-host');
-      await page.waitForFunction(() => {
-        const host = document.querySelector('#json-toolbox-viewer-host');
-        return host && getComputedStyle(host).visibility === 'visible';
-      });
-      const viewerFrame = page.frames().find((f) => f.url().includes('/viewer.html'));
-      assert.ok(viewerFrame, `${directory}: viewer.html iframe must be mounted`);
-      await viewerFrame.waitForSelector('#tree .entry');
-      await verifyPage(viewerFrame, catalog, `${directory}/viewer`);
-      await page.mouse.move(0, 0);
-      const rawShot1 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-      await captureCaptioned(canvasPage, rawShot1, `${directory}/01-auto-format-api.png`, {
-        locale: directory,
-        caption: captions[directory].autoFormat,
-        browserUrl: 'https://api.github.com/repos/michaelHMK/json-toolbox',
-      });
+    const isBg = (w) => /^chrome-extension:\/\/[^/]+\/background\.js$/.test(w.url());
+    const worker = extContext.serviceWorkers().find(isBg)
+      || await extContext.waitForEvent('serviceworker', { predicate: isBg, timeout: 15000 });
+    const extensionId = new URL(worker.url()).hostname;
+    const base = `chrome-extension://${extensionId}`;
+    const page = extContext.pages()[0] || await extContext.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
 
-      // 2. Structural JSON diff with ignored paths + array key match (normal theme)
-      await page.goto(base + '/compare.html');
-      const left = {
-        version: 1,
-        users: [{ id: 1, name: 'Alex', role: 'admin' }, { id: 2, name: 'Sam', role: 'user' }],
-        updatedAt: '2026-11-01',
-      };
-      const right = {
-        version: 2,
-        users: [{ id: 2, name: 'Sam', role: 'admin' }, { id: 3, name: 'Lee', role: 'user' }],
-        updatedAt: '2026-11-03',
-      };
-      await page.locator('#input-left').fill(JSON.stringify(left, null, 2));
-      await page.locator('#input-right').fill(JSON.stringify(right, null, 2));
-      await page.locator('#input-left').press('Control+Home');
-      await page.locator('#input-right').press('Control+Home');
-      await page.locator('#array-mode').selectOption('key');
-      await page.locator('#key-field').fill('id');
-      await page.locator('#ignore-paths').fill('updatedAt');
-      await page.locator('#btn-compare').click();
-      await page.waitForFunction(() => !document.querySelector('#result').hidden && document.querySelector('#busy').hidden);
-      await page.locator('h1').click();
-      await verifyPage(page, catalog);
-      await page.mouse.move(0, 0);
-      const rawShot2 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-      await captureCaptioned(canvasPage, rawShot2, `${directory}/02-compare-structure.png`, {
-        locale: directory,
-        caption: captions[directory].compare,
-      });
+    const queueCaption = (rawBuffer, name, options) => {
+      queueCanvas(() => captureCaptioned(canvasPage, rawBuffer, name, options, localeOutput));
+    };
 
-      // 3. Lenient JSONC / JSON5 formatting with status notice (comfort theme)
-      await page.goto(base + '/formatter.html');
-      await selectTheme(page, 'comfort');
-      if (await page.locator('#view-text').getAttribute('aria-pressed') !== 'true') {
-        await page.locator('#view-text').click();
-      }
-      await page.locator('#input').fill(LENIENT_SAMPLE_JSONC);
-      await page.locator('#input').press('Control+Home');
-      await page.locator('#btn-format').click();
-      await waitForOutput(page);
-      assert.ok((await page.locator('#status').textContent()).includes(message('statusLenientParsed')),
-        `${directory}: lenient status notice missing`);
-      await page.locator('h1').click();
-      await verifyPage(page, catalog);
-      await page.mouse.move(0, 0);
-      const rawShot3 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-      await captureCaptioned(canvasPage, rawShot3, `${directory}/03-lenient-json.png`, {
-        locale: directory,
-        caption: captions[directory].lenient,
-      });
+    await page.goto(base + '/formatter.html');
+    await verifyCatalog(page, catalog, directory);
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'normal');
+    assert.equal(await page.locator('html').getAttribute('dir'), directory === 'ar' ? 'rtl' : 'ltr');
+    assert.equal(await page.locator('.brand-name').textContent(), brand);
 
-      // 4. JSON -> YAML conversion with precision preservation (dark theme)
-      await page.goto(base + '/yaml.html');
-      await selectTheme(page, 'dark');
-      await page.locator('#input').fill(K8S_YAML_INPUT_JSON);
-      await page.locator('#input').press('Control+Home');
-      await page.locator('#btn-run').click();
-      await waitForOutput(page);
-      assert.ok((await page.locator('#output-text').textContent()).includes('9007199254740993'),
-        `${directory}: YAML output should preserve integer precision`);
-      await page.locator('h1').click();
-      await verifyPage(page, catalog);
-      await page.mouse.move(0, 0);
-      const rawShot4 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-      await captureCaptioned(canvasPage, rawShot4, `${directory}/04-json-yaml.png`, {
-        locale: directory,
-        caption: captions[directory].yaml,
+    // 1. Auto-format API JSON response page (normal theme)
+    await worker.evaluate(() => syncAutoFormatScript());
+    await extContext.route('https://api.github.com/repos/michaelHMK/json-toolbox', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: API_SAMPLE_JSON,
       });
+    });
+    await page.goto('https://api.github.com/repos/michaelHMK/json-toolbox');
+    await page.waitForSelector('#json-toolbox-viewer-host');
+    await page.waitForFunction(() => {
+      const host = document.querySelector('#json-toolbox-viewer-host');
+      return host && getComputedStyle(host).visibility === 'visible';
+    });
+    const viewerFrame = page.frames().find((f) => f.url().includes('/viewer.html'));
+    assert.ok(viewerFrame, `${directory}: viewer.html iframe must be mounted`);
+    await viewerFrame.waitForSelector('#tree .entry');
+    await verifyPage(viewerFrame, catalog, `${directory}/viewer`);
+    await page.mouse.move(0, 0);
+    const rawShot1 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    queueCaption(rawShot1, `${directory}/01-auto-format-api.png`, {
+      locale: directory,
+      caption: captions[directory].autoFormat,
+      browserUrl: 'https://api.github.com/repos/michaelHMK/json-toolbox',
+    });
 
-      // 5. 50 MiB large dataset + virtual tree + 3-theme switcher (normal theme)
-      await page.goto(base + '/formatter.html');
-      await selectTheme(page, 'normal');
-      const chooserPromise = page.waitForEvent('filechooser');
-      await page.locator('#btn-import').click();
-      const chooser = await chooserPromise;
-      await chooser.setFiles({ name: 'dataset.json', mimeType: 'application/json', buffer: largeDatasetBuffer });
-      await waitForOutput(page);
-      assert.equal(await page.locator('#file-name').isVisible(), true);
-      assert.match(await page.locator('#file-name').textContent(), /^dataset\.json · 50 MiB$/);
-      await page.locator('#view-tree').click();
-      await page.waitForSelector('#tree.virtual-tree .entry');
-      await page.locator('#level-select').selectOption('2');
-      await page.locator('#theme-trigger').click();
-      assert.equal(await page.locator('#theme-switch').isVisible(), true);
-      assert.equal(await page.locator('#theme-switch .theme-preview').count(), 3);
-      await verifyPage(page, catalog);
-      await page.mouse.move(0, 0);
-      const rawShot5 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-      await captureCaptioned(canvasPage, rawShot5, `${directory}/05-large-file-themes.png`, {
-        locale: directory,
-        caption: captions[directory].themes,
-      });
-      await page.keyboard.press('Escape');
+    // 2. Structural JSON diff with ignored paths + array key match (normal theme)
+    await page.goto(base + '/compare.html');
+    const left = {
+      version: 1,
+      users: [{ id: 1, name: 'Alex', role: 'admin' }, { id: 2, name: 'Sam', role: 'user' }],
+      updatedAt: '2026-11-01',
+    };
+    const right = {
+      version: 2,
+      users: [{ id: 2, name: 'Sam', role: 'admin' }, { id: 3, name: 'Lee', role: 'user' }],
+      updatedAt: '2026-11-03',
+    };
+    await page.locator('#input-left').fill(JSON.stringify(left, null, 2));
+    await page.locator('#input-right').fill(JSON.stringify(right, null, 2));
+    await page.locator('#input-left').press('Control+Home');
+    await page.locator('#input-right').press('Control+Home');
+    await page.locator('#array-mode').selectOption('key');
+    await page.locator('#key-field').fill('id');
+    await page.locator('#ignore-paths').fill('updatedAt');
+    await page.locator('#btn-compare').click();
+    await page.waitForFunction(() => !document.querySelector('#result').hidden && document.querySelector('#busy').hidden);
+    await page.locator('h1').click();
+    await verifyPage(page, catalog);
+    await page.mouse.move(0, 0);
+    const rawShot2 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    queueCaption(rawShot2, `${directory}/02-compare-structure.png`, {
+      locale: directory,
+      caption: captions[directory].compare,
+    });
 
-      // Verify remaining tool samples cleanly across locales
-      for (const action of ['minify', 'escape', 'unescape', 'yaml', 'json-from-yaml']) {
-        await page.goto(base + `/${action}.html`);
-        await page.locator('#btn-sample').click();
-        await waitForOutput(page);
-        if (action === 'json-from-yaml') {
-          const parsed = JSON.parse(await page.locator('#output-text').textContent());
-          assert.equal(parsed.metadata.name, brand, `${locale}: json-from-yaml sample brand`);
-        } else {
-          const input = await page.locator('#input').inputValue();
-          const sample = action === 'unescape' ? JSON.parse('"' + input + '"') : input;
-          assert.equal(JSON.parse(sample).name, brand, `${locale}: ${action} sample brand`);
-        }
-        await verifyPage(page, catalog);
-      }
-      assert.deepEqual(errors, [], `${locale}: browser errors`);
-    } finally {
-      await context?.close();
-      await rm(profile, { recursive: true, force: true });
+    // 3. Lenient JSONC / JSON5 formatting with status notice (comfort theme)
+    await page.goto(base + '/formatter.html');
+    await selectTheme(page, 'comfort');
+    if (await page.locator('#view-text').getAttribute('aria-pressed') !== 'true') {
+      await page.locator('#view-text').click();
     }
-    console.log(`${directory}: generated 5 captioned screenshots and 2 promotional images`);
+    await page.locator('#input').fill(LENIENT_SAMPLE_JSONC);
+    await page.locator('#input').press('Control+Home');
+    await page.locator('#btn-format').click();
+    await waitForOutput(page);
+    assert.ok((await page.locator('#status').textContent()).includes(message('statusLenientParsed')),
+      `${directory}: lenient status notice missing`);
+    await page.locator('h1').click();
+    await verifyPage(page, catalog);
+    await page.mouse.move(0, 0);
+    const rawShot3 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    queueCaption(rawShot3, `${directory}/03-lenient-json.png`, {
+      locale: directory,
+      caption: captions[directory].lenient,
+    });
+
+    // 4. JSON -> YAML conversion with precision preservation (dark theme)
+    await page.goto(base + '/yaml.html');
+    await selectTheme(page, 'dark');
+    await page.locator('#input').fill(K8S_YAML_INPUT_JSON);
+    await page.locator('#input').press('Control+Home');
+    await page.locator('#btn-run').click();
+    await waitForOutput(page);
+    assert.ok((await page.locator('#output-text').textContent()).includes('9007199254740993'),
+      `${directory}: YAML output should preserve integer precision`);
+    await page.locator('h1').click();
+    await verifyPage(page, catalog);
+    await page.mouse.move(0, 0);
+    const rawShot4 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    queueCaption(rawShot4, `${directory}/04-json-yaml.png`, {
+      locale: directory,
+      caption: captions[directory].yaml,
+    });
+
+    // 5. 50 MiB large dataset + virtual tree + 3-theme switcher (normal theme)
+    await page.goto(base + '/formatter.html');
+    await selectTheme(page, 'normal');
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.locator('#btn-import').click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles(largeDatasetPath);
+    await waitForOutput(page);
+    assert.equal(await page.locator('#file-name').isVisible(), true);
+    assert.match(await page.locator('#file-name').textContent(), /^dataset\.json · 50 MiB$/);
+    await page.locator('#view-tree').click();
+    await page.waitForSelector('#tree.virtual-tree .entry');
+    await page.locator('#level-select').selectOption('2');
+    await page.locator('#theme-trigger').click();
+    assert.equal(await page.locator('#theme-switch').isVisible(), true);
+    assert.equal(await page.locator('#theme-switch .theme-preview').count(), 3);
+    await verifyPage(page, catalog);
+    await page.mouse.move(0, 0);
+    const rawShot5 = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    queueCaption(rawShot5, `${directory}/05-large-file-themes.png`, {
+      locale: directory,
+      caption: captions[directory].themes,
+    });
+    await page.keyboard.press('Escape');
+
+    // Verify remaining tool samples cleanly across locales
+    for (const action of ['minify', 'escape', 'unescape', 'yaml', 'json-from-yaml']) {
+      await page.goto(base + `/${action}.html`);
+      await page.locator('#btn-sample').click();
+      await waitForOutput(page);
+      if (action === 'json-from-yaml') {
+        const parsed = JSON.parse(await page.locator('#output-text').textContent());
+        assert.equal(parsed.metadata.name, brand, `${locale}: json-from-yaml sample brand`);
+      } else {
+        const input = await page.locator('#input').inputValue();
+        const sample = action === 'unescape' ? JSON.parse('"' + input + '"') : input;
+        assert.equal(JSON.parse(sample).name, brand, `${locale}: ${action} sample brand`);
+      }
+      await verifyPage(page, catalog);
+    }
+
+    await pendingCanvas;
+    assert.deepEqual(errors, [], `${locale}: browser errors`);
+  } finally {
+    await pendingCanvas.catch(() => {});
+    await Promise.all([extContext?.close(), canvasContext?.close()]);
+    await rm(profile, { recursive: true, force: true });
+  }
+  console.log(`${directory}: generated 5 captioned screenshots and 2 promotional images`);
+  return localeOutput;
+}
+
+const compositorBrowser = await chromium.launch({
+  ...(executablePath ? { executablePath } : { channel: 'chromium' }),
+  headless: true,
+});
+let perLocaleOutputs;
+try {
+  if (promosOnly) {
+    perLocaleOutputs = await runPool(locales, concurrency, (directory) =>
+      generateLocalePromos(compositorBrowser, directory));
+  } else {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'json-toolbox-store-ext-'));
+    const extCopy = join(tempRoot, 'ext');
+    const largeDatasetPath = join(tempRoot, 'dataset.json');
+    try {
+      await Promise.all([
+        cp(root, extCopy, { recursive: true }),
+        writeFile(largeDatasetPath, buildLargeDataset()),
+      ]);
+      const manifestPath = join(extCopy, 'manifest.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      manifest.host_permissions = ['http://*/*', 'https://*/*'];
+      await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+
+      perLocaleOutputs = await runPool(locales, concurrency, (directory) =>
+        generateLocaleFull(compositorBrowser, directory, { extCopy, largeDatasetPath }));
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
   }
 } finally {
-  await rm(tempRoot, { recursive: true, force: true });
+  await compositorBrowser.close();
 }
-console.log(JSON.stringify({ generated: output }, null, 2));
+
+const output = perLocaleOutputs.flat();
+const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(2);
+console.log(JSON.stringify({ generated: output, concurrency, elapsedSec: Number(elapsedSec) }, null, 2));

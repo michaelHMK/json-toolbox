@@ -1,6 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-
 // Keep promotional copy separate from UI labels so each line reads naturally
 // at both store image sizes. The extension catalog remains the brand source.
 const COPY = {
@@ -260,21 +257,13 @@ function widePromo(locale, brand, copy, catalog) {
 `;
 }
 
-/** Write editable SVG sources and return the corresponding PNG capture jobs. */
-export async function writePromoSources(assets, locale, catalog) {
+/** Build in-memory SVG sources and return the corresponding PNG capture jobs. */
+export function buildPromoSources(locale, catalog) {
   if (!Object.hasOwn(COPY, locale)) throw new Error(`Unsupported promo locale: ${locale}`);
   const brand = catalog?.appName?.message;
   if (typeof brand !== 'string' || !brand.trim()) throw new Error(`${locale}: missing extension brand`);
-  await mkdir(join(assets, locale), { recursive: true });
-  const jobs = [
-    { width: 440, height: 280, source: smallPromo(locale, brand, COPY[locale]) },
-    { width: 1400, height: 560, source: widePromo(locale, brand, COPY[locale], catalog) },
+  return [
+    { png: `${locale}/promo-440x280.png`, width: 440, height: 280, source: smallPromo(locale, brand, COPY[locale]) },
+    { png: `${locale}/promo-1400x560.png`, width: 1400, height: 560, source: widePromo(locale, brand, COPY[locale], catalog) },
   ];
-  const outputs = [];
-  for (const { width, height, source } of jobs) {
-    const stem = `${locale}/promo-${width}x${height}`;
-    await writeFile(join(assets, `${stem}.svg`), source, 'utf8');
-    outputs.push({ svg: `${stem}.svg`, png: `${stem}.png`, width, height });
-  }
-  return outputs;
 }

@@ -17,7 +17,6 @@ dist/
 
 # 商店截图与宣传图产物（由 scripts/store-assets/generate.mjs 按需生成，保留 listing.txt 与 keywords.md）
 store-assets/**/*.png
-store-assets/**/*.svg
 
 # Python 开发脚本
 __pycache__/

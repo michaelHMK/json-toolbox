@@ -126,8 +126,8 @@ Large inputs and results remain in memory; performance depends on your device an
 ## 图片材料
 
 - 商店图标：[src/icons/icon128.png](src/icons/icon128.png)，128×128 PNG，图案 96×96，四周 16px 透明留白。
-- 仓库仅跟踪各语言的纯文本上架文案 `store-assets/<locale>/listing.txt` 与 [store-assets/keywords.md](store-assets/keywords.md)；截图和宣传图（`.png` / `.svg`）均由脚本按需生成并已被 `.gitignore` 忽略，不提交进 Git 仓库。
-- 生成后，每种语言的目录会包含 5 张 1280×800 实际界面加顶部本地化标语截图、2 张本地化宣传图（及对应 SVG 源文件），并与已跟踪的 `listing.txt` 位于同一目录。
+- 仓库仅跟踪各语言的纯文本上架文案 `store-assets/<locale>/listing.txt` 与 [store-assets/keywords.md](store-assets/keywords.md)；截图和宣传图（`.png`）均由脚本按需生成并已被 `.gitignore` 忽略，不提交进 Git 仓库。
+- 生成后，每种语言的目录会包含 5 张 1280×800 实际界面加顶部本地化标语截图、2 张本地化宣传图，并与已跟踪的 `listing.txt` 位于同一目录。
 - 截图顶部标语保存在 [scripts/store-assets/captions.json](scripts/store-assets/captions.json)（独立于 `src/_locales/`，避免触发翻译键未使用门禁），19 个语言版本的关键词映射与母语复核清单保存在 [store-assets/keywords.md](store-assets/keywords.md)。
 - 截图覆盖正常、护眼和暗色三种模式，以及当前带缩略预览的外观选择弹窗；正常仍是首次打开的默认模式。
 - 宣传图同时突出高性能、隐私和本地处理；大图强调针对大 JSON 的优化，不承诺具体耗时或性能排名。
@@ -191,7 +191,7 @@ CHROMIUM_EXECUTABLE=/path/to/full/chromium \
 npm run generate:store-assets
 ```
 
-若 Playwright 可直接导入且已安装其完整 Chromium，可省略对应环境变量。脚本从 `src/` 加载扩展，默认将生成的截图与宣传图写入 `store-assets/`（已通过 `.gitignore` 忽略 `.png` / `.svg`）；也可通过 `STORE_ASSETS_DIR=/path/to/output` 输出到其他目录。仅更新部分语言时，可用逗号分隔的 `STORE_LOCALES` 筛选：
+若 Playwright 可直接导入且已安装其完整 Chromium，可省略对应环境变量。脚本从 `src/` 加载扩展，默认将生成的截图与宣传图写入 `store-assets/`（已通过 `.gitignore` 忽略 `.png`）；也可通过 `STORE_ASSETS_DIR=/path/to/output` 输出到其他目录，或通过 `STORE_CONCURRENCY` 调整并发数。仅更新部分语言时，可用逗号分隔的 `STORE_LOCALES` 筛选：
 
 ```bash
 STORE_LOCALES=en,zh_CN npm run generate:store-assets
