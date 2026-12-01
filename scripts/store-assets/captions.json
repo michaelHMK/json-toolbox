@@ -20,13 +20,6 @@
     "yaml": "保留數字精度的 JSON ↔ YAML 雙向轉換",
     "themes": "50 MiB 大檔案編輯與三種主題外觀"
   },
-  "zh_HK": {
-    "autoFormat": "打開 API 即時瀏覽的自動樹狀格式化",
-    "compare": "支援忽略路徑的結構化 JSON 比較",
-    "lenient": "支援註釋與結尾逗號的 JSONC / JSON5 解析",
-    "yaml": "保留數字精度的 JSON ↔ YAML 雙向轉換",
-    "themes": "50 MiB 大檔案編輯與三種主題外觀"
-  },
   "ja": {
     "autoFormat": "API 応答をそのまま見やすいツリー表示に",
     "compare": "タイムスタンプ除外もできる構造化 JSON 比較",

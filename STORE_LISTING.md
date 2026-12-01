@@ -126,8 +126,9 @@ Large inputs and results remain in memory; performance depends on your device an
 ## 图片材料
 
 - 商店图标：[src/icons/icon128.png](src/icons/icon128.png)，128×128 PNG，图案 96×96，四周 16px 透明留白。
-- 每种语言的目录包含 5 张 1280×800 实际界面加顶部本地化标语截图、2 张本地化宣传图及一份 `listing.txt`。
-- 截图顶部标语保存在 [scripts/store-assets/captions.json](scripts/store-assets/captions.json)（独立于 `src/_locales/`，避免触发翻译键未使用门禁），20 国关键词映射与母语复核清单保存在 [store-assets/keywords.md](store-assets/keywords.md)。
+- 仓库仅在 `store-assets/` 跟踪各语言的纯文本上架文案 `store-assets/<locale>/listing.txt` 与 [store-assets/keywords.md](store-assets/keywords.md)；截图和宣传图（`.png`）均由脚本按需生成到已加入 Git 忽略规则的 `dist/store-assets/`，不提交进 Git 仓库。
+- 生成后，`dist/store-assets/<locale>/` 下会包含 5 张 1280×800 实际界面加顶部本地化标语截图和 2 张本地化宣传图，与 `store-assets/<locale>/listing.txt` 一一对应。
+- 截图顶部标语保存在 [scripts/store-assets/captions.json](scripts/store-assets/captions.json)（独立于 `src/_locales/`，避免触发翻译键未使用门禁），19 个语言版本的关键词映射与母语复核清单保存在 [store-assets/keywords.md](store-assets/keywords.md)。
 - 截图覆盖正常、护眼和暗色三种模式，以及当前带缩略预览的外观选择弹窗；正常仍是首次打开的默认模式。
 - 宣传图同时突出高性能、隐私和本地处理；大图强调针对大 JSON 的优化，不承诺具体耗时或性能排名。
 - 截图展示真实功能，不添加无法验证的速度或排名承诺。尺寸依据[官方图片规范](https://developer.chrome.com/docs/webstore/images)。
@@ -153,9 +154,6 @@ Large inputs and results remain in memory; performance depends on your device an
 | Русский | [store-assets/ru/](store-assets/ru/) | [listing.txt](store-assets/ru/listing.txt)：俄语详情页 |
 | العربية | [store-assets/ar/](store-assets/ar/) | [listing.txt](store-assets/ar/listing.txt)：阿拉伯语详情页 |
 | 繁體中文（台灣） | [store-assets/zh_TW/](store-assets/zh_TW/) | [listing.txt](store-assets/zh_TW/listing.txt)：繁体中文详情页 |
-| 繁體中文（香港） | [store-assets/zh_HK/](store-assets/zh_HK/) | [listing.txt](store-assets/zh_HK/listing.txt)：香港用语文案与素材备存 |
-
-目前[官方支持语言表](https://developer.chrome.com/docs/extensions/reference/api/i18n#locales)列出 `zh_TW`，未列出 `zh_HK`。香港用语文案和图片保留供适用渠道使用；若商店控制台没有香港选项，使用繁体中文选项及对应的 `zh_TW` 材料。
 
 每个语言目录使用相同的文件名：
 
@@ -170,26 +168,51 @@ Large inputs and results remain in memory; performance depends on your device an
 | `promo-1400x560.png` | 大型宣传图 | 1400×560 |
 | `listing.txt` | 名称、简短描述及详细描述 | UTF-8 纯文本 |
 
-保留根路径英文宣传图 [store-assets/promo-440x280.png](store-assets/promo-440x280.png) 和 [store-assets/promo-1400x560.png](store-assets/promo-1400x560.png)，兼容现有引用；英文详情页也可直接使用 `store-assets/en/` 内的对应文件。
+生成英文（`en`）素材时，脚本会同步在输出目录根路径写入一份 `promo-440x280.png` 和 `promo-1400x560.png`（对应 `dist/store-assets/en/` 内的同名文件），方便兼容旧路径引用。
 
-修改名称或界面后，可重新生成全部图片。需要本地已有 Playwright 和支持扩展的完整 Chromium（不能使用 `chrome-headless-shell`）：
+### 按需生成商店图片
+
+#### 方式一：GitHub Actions 按需生成（推荐）
+
+无需本地安装 Chromium 或多语种字体。在仓库的 **Actions → Generate store assets** 页面点击 **Run workflow**（对应 [.github/workflows/store-assets.yml](.github/workflows/store-assets.yml)）：
+
+- `locales`：留空生成全部 19 个语言及地区，或填写逗号分隔的目录名（如 `en,zh_CN`）
+- `promos_only`：勾选时仅生成宣传图，跳过每语言 5 张界面截图
+
+运行完成后从该次 workflow 的 **Artifacts** 下载 `store-assets` 压缩包（保留 14 天）。
+
+#### 方式二：本地按需生成
+
+需要本地已有 Playwright、支持扩展的完整 Chromium（不能使用 `chrome-headless-shell`），以及对应语种字体（如 Linux 上的 `fonts-noto-core` 与 `fonts-noto-cjk`）：
+
+```bash
+npm run generate:store-assets
+```
+
+脚本会自动探测本地已安装的 `playwright` / `playwright-core`（含 `scripts/smoke-deps/` 与 `~/.npm/_npx/` 缓存）及完整 Chromium（含 Playwright 浏览器缓存与系统 Chromium）。如需手动指定，可传入 `PLAYWRIGHT_MODULE` 与 `CHROMIUM_EXECUTABLE`：
 
 ```bash
 PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs \
 CHROMIUM_EXECUTABLE=/path/to/full/chromium \
-node scripts/store-assets/generate.mjs
+npm run generate:store-assets
 ```
 
-若 Playwright 可直接导入且已安装其完整 Chromium，可省略对应环境变量。脚本从 `src/` 加载扩展，将全部 20 个语言及地区版本的截图与宣传图写入 `store-assets/`。仅更新部分语言时，可用逗号分隔的 `STORE_LOCALES` 筛选：
+脚本从 `src/` 加载扩展，默认将生成的截图与宣传图写入 `dist/store-assets/`（位于已忽略的 `dist/` 目录下）；也可通过 `STORE_ASSETS_DIR=/path/to/output` 输出到其他目录，或通过 `STORE_CONCURRENCY` 调整并发数。仅更新部分语言时，可用逗号分隔的 `STORE_LOCALES` 筛选：
 
 ```bash
-STORE_LOCALES=en,zh_CN node scripts/store-assets/generate.mjs
+STORE_LOCALES=en,zh_CN npm run generate:store-assets
 ```
 
-仅调整宣传图时，可保留现有界面截图：
+仅生成宣传图时：
 
 ```bash
-node scripts/store-assets/generate.mjs --promos-only
+npm run generate:store-assets -- --promos-only
+```
+
+上传完成后如需清理本地生成的 `dist/store-assets/`（为避免误删外部或共用目录，该命令仅清理仓库内的 `dist/store-assets/`，支持通过 `STORE_LOCALES` 仅清理指定语言）：
+
+```bash
+npm run clean:store-assets
 ```
 
 `listing.txt` 是供上架时复制的独立文案，不会随图片生成自动翻译；修改功能或 `src/_locales/` 中的名称、简介后，应同步检查对应文案。

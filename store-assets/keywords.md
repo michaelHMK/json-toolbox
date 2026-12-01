@@ -3,14 +3,13 @@
 > 本文件仅用于商店运营与关键词追踪，不会打进发布包（`scripts/build_release.py` 仅打包 `src/` 下白名单文件）。
 > 所有标题与简介均严格遵守 Chrome Web Store 政策：不堆砌关键词、不夸大未上线功能，名称不超过 4 个核心功能词，名称 ≤ 75 字符，简介 ≤ 132 字符。
 
-## 20 个语言版本的关键词映射
+## 19 个语言版本的关键词映射
 
 | Locale | 核对状态 | 核心搜索词（3–5 个） | 放置位置 |
 | --- | --- | --- | --- |
 | `en` | 已人工核对 | `JSON formatter`, `JSON viewer`, `JSON diff`, `JSON to YAML`, `JSON5` | `extName` + `extDescription` + 详细描述首段 |
 | `zh_CN` | 已人工核对 | `JSON 格式化`, `JSON 查看`, `JSON 对比`, `YAML 转换`, `JSONC` | `extName` + `extDescription` + 详细描述首段 |
 | `zh_TW` | 已人工核对 | `JSON 格式化`, `JSON 檢視`, `JSON 比對`, `YAML 轉換`, `JSON5` | `extName` + `extDescription` + 详细描述首段 |
-| `zh_HK` | 已人工核对 | `JSON 格式化`, `JSON 檢視`, `JSON 比較`, `YAML 轉換`, `JSON5` | `extName` + `extDescription` + 详细描述首段 |
 | `ja` | 待母语者复核 | `JSON 整形`, `JSON ビューア`, `JSON 比較`, `YAML 変換`, `JSON5` | `extName` + `extDescription` + 详细描述首段 |
 | `ko` | 待母语者复核 | `JSON 포맷터`, `JSON 뷰어`, `JSON 비교`, `YAML 변환`, `JSON5` | `extName` + `extDescription` + 详细描述首段 |
 | `de` | 待母语者复核 | `JSON formatieren`, `JSON Viewer`, `JSON Diff`, `JSON zu YAML`, `JSON5` | `extName` + `extDescription` + 详细描述首段 |
