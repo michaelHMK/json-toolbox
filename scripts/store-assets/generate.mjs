@@ -1,25 +1,106 @@
 // Generate localized promotional images and screenshots of the real extension.
-// PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs \
-// CHROMIUM_EXECUTABLE=/path/to/full/chromium node scripts/store-assets/generate.mjs
-// Optional: STORE_LOCALES=en,zh_CN to regenerate selected locales only.
-// Optional: STORE_ASSETS_DIR=/path/to/output to write images outside store-assets/.
-// Optional: STORE_CONCURRENCY=4 to override parallel worker count.
+// Usage: npm run generate:store-assets
+// Optional overrides: PLAYWRIGHT_MODULE, CHROMIUM_EXECUTABLE, STORE_LOCALES=en,zh_CN,
+// STORE_ASSETS_DIR=/path/to/output (defaults to dist/store-assets/), STORE_CONCURRENCY=4.
 // Add --promos-only to update promotional images without recapturing screenshots.
 // Extension loading requires full Chromium, not chrome-headless-shell.
 import assert from 'node:assert/strict';
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { availableParallelism, homedir, tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FONTS, buildPromoSources } from './promos.mjs';
 
 const startedAt = performance.now();
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+async function loadPlaywright() {
+  const explicit = (process.env.PLAYWRIGHT_MODULE || '').trim();
+  if (explicit) {
+    const target = isAbsolute(explicit) || explicit.startsWith('.') ? pathToFileURL(resolve(explicit)).href : explicit;
+    return import(target);
+  }
+  for (const specifier of ['playwright', 'playwright-core']) {
+    try {
+      return await import(specifier);
+    } catch (error) {
+      if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    }
+  }
+  const smokeModule = join(projectRoot, 'scripts', 'smoke-deps', 'node_modules', 'playwright-core', 'index.mjs');
+  if (existsSync(smokeModule)) return import(pathToFileURL(smokeModule).href);
+
+  const npxDir = join(homedir(), '.npm', '_npx');
+  if (existsSync(npxDir)) {
+    const candidates = [];
+    for (const entry of await readdir(npxDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      for (const pkg of ['playwright', 'playwright-core']) {
+        const modPath = join(npxDir, entry.name, 'node_modules', pkg, 'index.mjs');
+        if (existsSync(modPath)) {
+          candidates.push({ modPath, mtimeMs: (await stat(modPath)).mtimeMs });
+          break;
+        }
+      }
+    }
+    candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    if (candidates.length) return import(pathToFileURL(candidates[0].modPath).href);
+  }
+  throw new Error(
+    'Playwright not found. Run `npm ci --prefix scripts/smoke-deps --ignore-scripts` once or set PLAYWRIGHT_MODULE.',
+  );
+}
+
+async function resolveChromiumExecutable(chromium) {
+  const explicit = (process.env.CHROMIUM_EXECUTABLE || '').trim();
+  if (explicit) return explicit;
+  try {
+    const bundled = chromium.executablePath();
+    if (bundled && existsSync(bundled) && !bundled.includes('headless_shell')) return bundled;
+  } catch {
+    // Fall through to cache/system lookup when playwright-core has no pinned browser installed.
+  }
+  const cacheDir = (process.env.PLAYWRIGHT_BROWSERS_PATH || '').trim()
+    || (process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Caches', 'ms-playwright')
+      : process.platform === 'win32'
+        ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ms-playwright')
+        : join(homedir(), '.cache', 'ms-playwright'));
+  if (existsSync(cacheDir)) {
+    const dirs = (await readdir(cacheDir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && /^chromium-\d+$/.test(entry.name))
+      .map((entry) => ({ name: entry.name, rev: Number(entry.name.slice('chromium-'.length)) }))
+      .sort((a, b) => b.rev - a.rev);
+    const relCandidates = process.platform === 'darwin'
+      ? [
+        join('chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+        join('chrome-mac-x64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+        join('chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
+      ]
+      : process.platform === 'win32'
+        ? [join('chrome-win64', 'chrome.exe'), join('chrome-win', 'chrome.exe')]
+        : [join('chrome-linux64', 'chrome'), join('chrome-linux', 'chrome')];
+    for (const { name } of dirs) {
+      for (const rel of relCandidates) {
+        const bin = join(cacheDir, name, rel);
+        if (existsSync(bin)) return bin;
+      }
+    }
+  }
+  if (process.platform === 'linux') {
+    for (const systemBin of ['/usr/bin/chromium', '/usr/bin/chromium-browser']) {
+      if (existsSync(systemBin)) return systemBin;
+    }
+  }
+  return undefined;
+}
+
+const { chromium } = await loadPlaywright();
 const rawAssetsDir = (process.env.STORE_ASSETS_DIR || '').trim();
-const assets = rawAssetsDir ? resolve(rawAssetsDir) : join(projectRoot, 'store-assets');
+const assets = rawAssetsDir ? resolve(rawAssetsDir) : join(projectRoot, 'dist', 'store-assets');
 const root = join(projectRoot, 'src');
-const executablePath = process.env.CHROMIUM_EXECUTABLE;
+const executablePath = await resolveChromiumExecutable(chromium);
 const available = (await readdir(join(root, '_locales'), { withFileTypes: true }))
   .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
 const rawLocales = (process.env.STORE_LOCALES || '').trim();

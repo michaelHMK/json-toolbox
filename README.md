@@ -104,8 +104,8 @@ bench/                 # Formatting/search/diff/YAML benchmarks and optional bro
 package.json           # Native ES modules and development commands
 STORE_LISTING.md       # Chrome Web Store listing copy, permission justifications, and submission guidance
 PRIVACY.md             # English and Chinese privacy policy hosted in the public repository
-store-assets/          # Store listing copy and keyword matrix; generated PNG images are gitignored and excluded from ZIP
-dist/                  # Generated extension ZIP and checksum; ignored by Git
+store-assets/          # Store listing copy and keyword matrix; excluded from ZIP
+dist/                  # Generated extension ZIP, checksum, and on-demand store-assets PNGs; ignored by Git
 ```
 
 All extension runtime files live under `src/`; development tools and store materials stay outside it. Page logic uses native browser ES modules. No dependency installation or build step is needed to load the extension. Each HTML page has one entry module for page logic; a separate theme bootstrap script restores the saved appearance before the first paint. Navigation is rendered before translations are applied.
@@ -228,20 +228,20 @@ The output directory is `src/icons/`. Existing PNG files are overwritten.
 
 ## Generate Store Assets
 
-Store screenshots and promotional images are generated on demand and ignored by Git; `store-assets/` only tracks `listing.txt` files and `keywords.md`.
+Store screenshots and promotional images are generated on demand into `dist/store-assets/` (ignored by Git); `store-assets/` only tracks `listing.txt` files and `keywords.md`.
 
 - **GitHub Actions (recommended)**: trigger **Actions → Generate store assets** manually (`.github/workflows/store-assets.yml`), optionally specifying `locales` (e.g. `en,zh_CN`) or `promos_only`, then download the `store-assets` artifact.
 - **Locally**: requires Playwright, full Chromium (not `chrome-headless-shell`), and fonts covering the target locales (e.g. Noto Sans + Noto Sans CJK on Linux):
 
 ```bash
 npm run generate:store-assets
-# Optional: filter locales, generate promos only, or clean generated images
+# Optional: filter locales, generate promos only, or clean dist/store-assets/
 STORE_LOCALES=en,zh_CN npm run generate:store-assets
 npm run generate:store-assets -- --promos-only
 npm run clean:store-assets
 ```
 
-See [STORE_LISTING.md](STORE_LISTING.md#图片材料) for full asset specifications and `PLAYWRIGHT_MODULE` / `CHROMIUM_EXECUTABLE` / `STORE_ASSETS_DIR` overrides.
+`npm run clean:store-assets` only removes `dist/store-assets/` (and rejects custom `STORE_ASSETS_DIR` paths to avoid touching external or shared directories). See [STORE_LISTING.md](STORE_LISTING.md#图片材料) for full asset specifications and `PLAYWRIGHT_MODULE` / `CHROMIUM_EXECUTABLE` / `STORE_ASSETS_DIR` / `STORE_CONCURRENCY` overrides.
 
 ## Build a Release
 
@@ -263,7 +263,7 @@ Before uploading to the Chrome Web Store, extract the ZIP to a new directory, lo
 1. Register an account in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole/), read and accept the agreement, and pay the one-time registration fee shown there. See the [registration instructions](https://developer.chrome.com/docs/webstore/register).
 2. Set your publisher name, verify your contact email, and complete the account details requested by the dashboard. Enable two-step verification on your Google account, as required by the [publishing policy](https://developer.chrome.com/docs/webstore/program-policies/two-step-verification).
 3. Use the [public privacy policy URL](https://github.com/michaelHMK/json-toolbox/blob/main/PRIVACY.md), hosted in this repository. To update the public policy, edit [PRIVACY.md](PRIVACY.md) and merge the change into `main` through a pull request. Confirm that the link is accessible in a signed-out browser window before submitting.
-4. Create a store listing and upload the extension ZIP from `dist/`. Follow [STORE_LISTING.md](STORE_LISTING.md) for localized descriptions, privacy declarations, and testing instructions. Generate the store images on demand via `npm run generate:store-assets` or download the `store-assets` artifact from **Actions → Generate store assets**, then upload the images for each language.
+4. Create a store listing and upload the extension ZIP from `dist/`. Follow [STORE_LISTING.md](STORE_LISTING.md) for localized descriptions, privacy declarations, and testing instructions. Generate the store images into `dist/store-assets/` via `npm run generate:store-assets` or download the `store-assets` artifact from **Actions → Generate store assets**, then upload the images for each language.
 5. Choose distribution regions and public visibility, review the preview, and submit for review. You can publish automatically after approval or publish manually; see the [official publishing process](https://developer.chrome.com/docs/webstore/publish).
 
 ### Pre-Upload Functional Checklist
