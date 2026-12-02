@@ -201,16 +201,64 @@ try {
     }
     if (locale === 'en' || locale === 'zh_CN' || locale === 'ar') {
       await localizedPage.setViewportSize({ width: 1280, height: 800 });
-      await localizedPage.locator('#sidebar-toggle').click();
-      await localizedPage.waitForFunction(() => document.documentElement.dataset.sidebar === 'collapsed');
-      await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const settleSidebar = () => localizedPage.evaluate(async () => {
+        const sidebar = document.getElementById('sidebar');
+        await Promise.all(sidebar.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {})));
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+      await settleSidebar();
+      // Scrub collapse and expand transitions to ensure smooth pacing and zero vertical bounce/reflow.
+      for (const expectedState of ['collapsed', 'expanded', 'collapsed']) {
+        const start = await localizedPage.evaluate(() => ({
+          sidebarWidth: document.getElementById('sidebar').getBoundingClientRect().width,
+          themeTop: document.getElementById('theme-trigger').getBoundingClientRect().top,
+          settingsTriggerTop: document.getElementById('settings-trigger').getBoundingClientRect().top,
+          footerTop: document.querySelector('.sidebar-footer').getBoundingClientRect().top,
+          footerLabelHeight: document.querySelector('.sidebar-footer-label').getBoundingClientRect().height,
+        }));
+        const samples = await localizedPage.evaluate(() => {
+          const sidebar = document.getElementById('sidebar');
+          document.getElementById('sidebar-toggle').click();
+          void sidebar.offsetWidth;
+          const animations = sidebar.getAnimations({ subtree: true });
+          for (const animation of animations) animation.pause();
+          const points = [];
+          for (const ms of [0, 60, 120, 180, 260, 340]) {
+            for (const animation of animations) animation.currentTime = ms;
+            points.push({
+              ms,
+              sidebarWidth: sidebar.getBoundingClientRect().width,
+              themeTop: document.getElementById('theme-trigger').getBoundingClientRect().top,
+              settingsTriggerTop: document.getElementById('settings-trigger').getBoundingClientRect().top,
+              footerTop: document.querySelector('.sidebar-footer').getBoundingClientRect().top,
+              footerLabelHeight: document.querySelector('.sidebar-footer-label').getBoundingClientRect().height,
+            });
+          }
+          for (const animation of animations) animation.finish();
+          return { state: document.documentElement.dataset.sidebar, points };
+        });
+        assert.equal(samples.state, expectedState);
+        const end = samples.points[samples.points.length - 1];
+        const minThemeTop = Math.min(start.themeTop, end.themeTop) - 0.5;
+        const maxThemeTop = Math.max(start.themeTop, end.themeTop) + 0.5;
+        const widthSpan = Math.abs(end.sidebarWidth - start.sidebarWidth);
+        const progress60 = Math.abs(samples.points[1].sidebarWidth - start.sidebarWidth) / widthSpan;
+        assert.ok(progress60 > 0.02 && progress60 < 0.5, `${locale}/${expectedState}: sidebar transition should ease smoothly rather than snapping (${Math.round(progress60 * 100)}% at 60ms)`);
+        for (const point of samples.points) {
+          assert.ok(point.themeTop >= minThemeTop && point.themeTop <= maxThemeTop, `${locale}/${expectedState}/${point.ms}ms: theme trigger jumped vertically: ${JSON.stringify(samples.points)}`);
+          assert.ok(Math.abs(point.settingsTriggerTop - start.settingsTriggerTop) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: settings trigger shifted vertically`);
+          assert.ok(Math.abs(point.footerTop - start.footerTop) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: sidebar footer shifted vertically`);
+          assert.ok(Math.abs(point.footerLabelHeight - start.footerLabelHeight) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: footer label wrapped during transition`);
+        }
+      }
+      await settleSidebar();
       // Collapsed rail must rely solely on custom bubbles with no native title attributes.
       const collapsedTitles = await localizedPage.evaluate(() => [...document.querySelectorAll('#sidebar [title]')].map(el => el.id || el.className));
       assert.deepEqual(collapsedTitles, [], `${locale}: collapsed sidebar must not keep native title attributes`);
       for (const height of [800, 600]) {
         await localizedPage.setViewportSize({ width: 1280, height });
         await localizedPage.mouse.move(600, 200);
-        await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await settleSidebar();
         const before = await localizedPage.evaluate(() => {
           const navLinks = document.querySelectorAll('.nav-link');
           const lastNav = navLinks[navLinks.length - 1].getBoundingClientRect();
@@ -284,8 +332,22 @@ try {
         assert.equal(popover.tipHidden, true, `${locale}/${height}: settings hover bubble must hide while popover is open`);
         assert.equal(popover.panelVisible && popover.toggleVisible, true, `${locale}/${height}: settings popover must fit cleanly: ${JSON.stringify(popover)}`);
         await localizedPage.keyboard.press('Escape');
-        await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        assert.equal(await localizedPage.locator('#settings-trigger').getAttribute('aria-expanded'), 'false');
+        const closed = await localizedPage.evaluate(() => {
+          const panel = document.querySelector('#settings-panel');
+          const style = getComputedStyle(panel);
+          return {
+            expanded: document.querySelector('#settings-trigger').getAttribute('aria-expanded'),
+            themeTop: Math.round(document.querySelector('#theme-trigger').getBoundingClientRect().top),
+            panelOpacity: parseFloat(style.opacity),
+            panelVisibility: style.visibility,
+            panelAnimations: panel.getAnimations().length,
+          };
+        });
+        assert.deepEqual(
+          closed,
+          { expanded: 'false', themeTop: before.themeTop, panelOpacity: 0, panelVisibility: 'hidden', panelAnimations: 0 },
+          `${locale}/${height}: closing settings popover must not shift layout or ghost inside the rail`,
+        );
       }
     }
     await localized.close();

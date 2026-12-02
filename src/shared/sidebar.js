@@ -55,15 +55,20 @@
     } else if (panel.dataset.open === 'true' || trigger.getAttribute('aria-expanded') === 'true') {
       delete panel.dataset.open;
       trigger.setAttribute('aria-expanded', 'false');
+      if (document.documentElement.dataset.sidebar === 'collapsed' && panel.style) {
+        panel.style.transition = 'none';
+        void panel.offsetWidth;
+        panel.style.transition = '';
+      }
       if (restoreFocus) trigger.focus?.();
     }
   }
 
   function applySidebar(value) {
     const state = states.has(value) ? value : 'expanded';
-    document.documentElement.dataset.sidebar = state;
     const collapsed = state === 'collapsed';
     if (!collapsed) setSettingsMenuOpen(false);
+    document.documentElement.dataset.sidebar = state;
     const button = document.querySelector('#sidebar-toggle');
     if (button) {
       const ariaKey = collapsed ? 'sidebarExpand' : 'sidebarCollapse';
