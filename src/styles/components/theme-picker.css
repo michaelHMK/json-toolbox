@@ -13,8 +13,8 @@
   border-radius: 8px;
   text-align: start;
   transition:
-    padding-inline var(--sidebar-duration, 240ms) var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1)),
-    gap var(--sidebar-duration, 240ms) var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1)),
+    padding-inline var(--sidebar-duration, 340ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)),
+    gap var(--sidebar-duration, 340ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)),
     border-color 120ms ease,
     background 120ms ease,
     color 120ms ease;
@@ -37,8 +37,8 @@
   opacity: 1;
   transform: translateX(0);
   transition:
-    opacity 150ms var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1)) 70ms,
-    transform 220ms var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1)) 50ms;
+    opacity var(--sidebar-fade-in, 200ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)) var(--sidebar-fade-in-delay, 110ms),
+    transform 260ms var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)) 80ms;
 }
 .theme-trigger-title {
   color: var(--text-dim);
@@ -64,9 +64,9 @@
   opacity: 1;
   transition:
     transform 120ms ease,
-    width var(--sidebar-duration, 240ms) var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1)),
-    flex-basis var(--sidebar-duration, 240ms) var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1)),
-    opacity 110ms ease;
+    width var(--sidebar-duration, 340ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)),
+    flex-basis var(--sidebar-duration, 340ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)),
+    opacity var(--sidebar-fade-in, 200ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)) var(--sidebar-fade-in-delay, 110ms);
 }
 .theme-trigger[aria-expanded="true"] .theme-chevron { transform: rotate(180deg); }
 .theme-switch {
@@ -128,14 +128,19 @@
     margin-inline-start: 0;
     opacity: 0;
     overflow: hidden;
+    transition:
+      transform 120ms ease,
+      width var(--sidebar-duration, 340ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)),
+      flex-basis var(--sidebar-duration, 340ms) var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1)),
+      opacity var(--sidebar-fade-out, 140ms) ease;
   }
   :root[data-sidebar="collapsed"] .theme-trigger-copy {
     opacity: 0;
     transform: translateX(-6px);
     pointer-events: none;
     transition:
-      opacity 110ms ease,
-      transform 160ms var(--sidebar-ease, cubic-bezier(.22, 1, .36, 1));
+      opacity var(--sidebar-fade-out, 140ms) ease,
+      transform 200ms var(--sidebar-ease, cubic-bezier(.4, 0, .2, 1));
   }
   [dir="rtl"][data-sidebar="collapsed"] .theme-trigger-copy {
     transform: translateX(6px);
@@ -183,6 +188,6 @@
   .theme-trigger,
   .theme-trigger-copy,
   .theme-chevron {
-    transition: none;
+    transition: none !important;
   }
 }
