@@ -15,10 +15,7 @@
     "message": "تصغير JSON - JSON Toolbox"
   },
   "titleEscape": {
-    "message": "تهريب JSON - JSON Toolbox"
-  },
-  "titleUnescape": {
-    "message": "فك تهريب JSON - JSON Toolbox"
+    "message": "تهريب / فك تهريب JSON - JSON Toolbox"
   },
   "titleCompare": {
     "message": "مقارنة JSON - JSON Toolbox"
@@ -36,10 +33,7 @@
     "message": "تصغير JSON"
   },
   "navEscape": {
-    "message": "تهريب JSON"
-  },
-  "navUnescape": {
-    "message": "فك تهريب JSON"
+    "message": "تهريب / فك التهريب"
   },
   "navCompare": {
     "message": "مقارنة JSON"
@@ -522,10 +516,10 @@
     "message": "تم التحليل كـ JSONC/JSON5 (أُزيلت التعليقات، المخرج JSON قياسي)"
   },
   "titleYaml": {
-    "message": "JSON إلى YAML - JSON Toolbox"
+    "message": "JSON ↔ YAML - JSON Toolbox"
   },
-  "titleFromYaml": {
-    "message": "YAML إلى JSON - JSON Toolbox"
+  "navJsonYaml": {
+    "message": "JSON ↔ YAML"
   },
   "navYaml": {
     "message": "JSON → YAML"

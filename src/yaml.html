@@ -3,28 +3,44 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-i18n="titleYaml">JSON to YAML - JSON Toolbox</title>
+  <title data-i18n="titleYaml">JSON ↔ YAML - JSON Toolbox</title>
   <script src="shared/theme.js"></script>
   <script src="shared/sidebar.js"></script>
   <link rel="stylesheet" href="styles/app.css">
 </head>
-<body data-page="yaml" data-action="toYaml" data-swap-href="json-from-yaml.html">
+<body data-page="yaml" data-action="toYaml">
   <div class="app-shell">
     <aside id="sidebar" class="sidebar"></aside>
     <div class="page-shell">
       <header class="page-header">
         <div class="page-heading">
-          <h1 data-i18n="navYaml">JSON → YAML</h1>
-          <p data-i18n="descYaml">Convert JSON or JSONC/JSON5 into clean YAML 1.2 while preserving number precision.</p>
+          <h1 data-i18n="navJsonYaml">JSON ↔ YAML</h1>
+          <p id="page-desc" data-i18n="descYaml">Convert JSON or JSONC/JSON5 into clean YAML 1.2 while preserving number precision.</p>
         </div>
         <div class="page-actions">
           <button id="btn-cancel" hidden data-i18n="btnCancel">Cancel</button>
-          <button id="btn-swap-direction" type="button" data-i18n="btnSwapDirection" data-i18n-title="btnSwapDirectionTitle" title="Switch direction and carry over current output">⇄ Swap direction</button>
           <button id="btn-sample" data-i18n="btnSample">Sample</button>
           <button id="btn-clear" data-i18n="btnClear">Clear</button>
           <button id="btn-run" class="primary" data-i18n="btnToYaml" data-i18n-title="btnToYamlTitle" title="Convert JSON to YAML">Convert</button>
         </div>
       </header>
+
+      <section class="options-bar">
+        <span id="mode-toggle" class="view-toggle mode-toggle" role="group" data-i18n-aria-label="navJsonYaml" aria-label="JSON ↔ YAML">
+          <button id="mode-to-yaml" type="button" class="active" data-mode="toYaml" data-i18n="navYaml" aria-pressed="true">JSON → YAML</button>
+          <button id="mode-from-yaml" type="button" data-mode="fromYaml" data-i18n="navFromYaml" aria-pressed="false">YAML → JSON</button>
+        </span>
+        <button id="btn-swap-direction" type="button" class="button-compact" data-i18n="btnSwapDirection" data-i18n-title="btnSwapDirectionTitle" title="Switch direction and carry over current output">⇄ Swap direction</button>
+        <label class="field" id="indent-field" hidden><span data-i18n="labelIndent">Indent</span>
+          <select id="indent">
+            <option value="2" selected data-i18n="optSpaces2">2 spaces</option>
+            <option value="4" data-i18n="optSpaces4">4 spaces</option>
+            <option value="tab">Tab</option>
+          </select>
+        </label>
+        <span class="options-spacer"></span>
+        <span class="shortcut">Cmd/Ctrl + Enter</span>
+      </section>
 
       <div class="error-announcement" role="alert" aria-atomic="true">
         <div id="error" class="notice" hidden></div>

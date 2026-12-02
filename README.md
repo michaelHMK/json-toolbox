@@ -32,12 +32,11 @@ See the [privacy policy](PRIVACY.md) for full data-handling details. Use the [pu
 | --- | --- |
 | **JSON Formatter** | Pretty-print with 2 spaces, 4 spaces, or tabs, keeping large integers and decimal precision intact; strict-first automatic lenient JSONC / JSON5 fallback (comments, trailing commas, single-quoted strings, unquoted keys, hex literals) with status notification; syntax error line/column navigation; collapsible virtual tree with level expansion, search, and one-click copy |
 | **JSON Minifier** | Remove whitespace to produce a single line (also supporting lenient JSONC / JSON5 fallback); report invalid JSON with line/column positions |
-| **JSON Escape / Unescape** | Convert between plain text and escaped JSON string content, with one-click copying |
-| **JSON → YAML** | Convert JSON or JSONC/JSON5 into YAML 1.2 with clean quoting, multiline block scalars, preserved number literals, and one-click direction swap |
-| **YAML → JSON** | Convert YAML 1.2 (including multi-document YAML streams into JSON arrays) back to formatted JSON while preserving number precision and protecting against circular or oversized aliases |
+| **Escape / Unescape** | Switch between escaping text for JSON strings and restoring escaped string content in one page, with in-place direction swap and one-click copying |
+| **JSON ↔ YAML** | Convert JSON or JSONC/JSON5 into YAML 1.2 (clean quoting, multiline block scalars, preserved number literals) and YAML 1.2 (including multi-document streams into JSON arrays) back to formatted JSON in one page, with in-place direction swap and alias protection |
 | **JSON Compare** | Compare JSON structures (or JSONC/JSON5 inputs) for additions, removals, value changes, and type changes; match array elements by index or key; ignore selected paths; highlight differences in trees, show only differences, and compare text line by line |
 
-Formatter, Minifier, Escape, Unescape, `JSON → YAML`, and both Compare inputs accept local UTF-8 `.json` files (up to 50 MiB per file), while `YAML → JSON` accepts `.yaml` and `.yml` files (up to 10 MiB) through file pickers or drag-and-drop. Importing preserves original text and runs automatically. You can also right-click selected text on any page and choose **Open selection in JSON Toolbox** to format it immediately.
+Formatter, Minifier, Escape / Unescape, `JSON → YAML` mode, and both Compare inputs accept local UTF-8 `.json` files (up to 50 MiB per file), while `YAML → JSON` mode accepts `.yaml` and `.yml` files (up to 10 MiB) through file pickers or drag-and-drop. Importing preserves original text and runs automatically. You can also right-click selected text on any page and choose **Open selection in JSON Toolbox** to format it immediately.
 
 ## Auto-Format JSON Pages
 
@@ -69,14 +68,14 @@ Use **Tab** to enter a JSON tree. **Up/Down** move between visible nodes, **Righ
 ```
 src/                   # Complete extension; load this directory in Chrome
   manifest.json        # Extension manifest
-  *.html               # Entry points for all seven tool pages plus viewer.html
+  *.html               # Entry points for all five tool pages plus viewer.html
   background.js        # Service Worker: toolbar tab, right-click menus, permissions, script sync & transfer tokens
   content/
     detect.js          # Document-start page JSON detector and isolated viewer host
   pages/               # Page interactions, view state, and rendering
     formatter.js
     compare.js
-    transform.js       # Shared page logic for minify, escape, unescape, yaml, and json-from-yaml
+    transform.js       # Shared page logic for minify, escape/unescape, and JSON ↔ YAML
     viewer.js          # Embedded page viewer logic (sandboxed iframe host)
   shared/              # Browser UI, auto-format settings, document/comparison sessions, and Worker transport
   vendor/              # Bundled CodeMirror editor, vendored YAML parser, and third-party licenses

@@ -15,10 +15,7 @@
     "message": "JSON 壓縮 - JSON 工具箱"
   },
   "titleEscape": {
-    "message": "JSON 跳脫 - JSON 工具箱"
-  },
-  "titleUnescape": {
-    "message": "JSON 還原跳脫 - JSON 工具箱"
+    "message": "JSON 跳脫 / 還原 - JSON 工具箱"
   },
   "titleCompare": {
     "message": "JSON 比對 - JSON 工具箱"
@@ -36,10 +33,7 @@
     "message": "JSON 壓縮"
   },
   "navEscape": {
-    "message": "JSON 跳脫"
-  },
-  "navUnescape": {
-    "message": "JSON 還原跳脫"
+    "message": "JSON 跳脫 / 還原"
   },
   "navCompare": {
     "message": "JSON 比對"
@@ -522,10 +516,10 @@
     "message": "已依 JSONC/JSON5 解析，已移除註解，輸出為標準 JSON"
   },
   "titleYaml": {
-    "message": "JSON 轉 YAML - JSON 工具箱"
+    "message": "JSON ↔ YAML - JSON 工具箱"
   },
-  "titleFromYaml": {
-    "message": "YAML 轉 JSON - JSON 工具箱"
+  "navJsonYaml": {
+    "message": "JSON ↔ YAML"
   },
   "navYaml": {
     "message": "JSON → YAML"

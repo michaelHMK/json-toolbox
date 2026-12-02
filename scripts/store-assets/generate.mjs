@@ -656,13 +656,20 @@ async function generateLocaleFull(compositorBrowser, directory, { extCopy, large
     await page.keyboard.press('Escape');
 
     // Verify remaining tool samples cleanly across locales
-    for (const action of ['minify', 'escape', 'unescape', 'yaml', 'json-from-yaml']) {
-      await page.goto(base + `/${action}.html`);
+    for (const [pageName, modeButton, action] of [
+      ['minify', null, 'minify'],
+      ['escape', null, 'escape'],
+      ['escape', '#mode-unescape', 'unescape'],
+      ['yaml', null, 'toYaml'],
+      ['yaml', '#mode-from-yaml', 'fromYaml'],
+    ]) {
+      await page.goto(base + `/${pageName}.html`);
+      if (modeButton) await page.locator(modeButton).click();
       await page.locator('#btn-sample').click();
       await waitForOutput(page);
-      if (action === 'json-from-yaml') {
+      if (action === 'fromYaml') {
         const parsed = JSON.parse(await page.locator('#output-text').textContent());
-        assert.equal(parsed.metadata.name, brand, `${locale}: json-from-yaml sample brand`);
+        assert.equal(parsed.metadata.name, brand, `${locale}: fromYaml sample brand`);
       } else {
         const input = await page.locator('#input').inputValue();
         const sample = action === 'unescape' ? JSON.parse('"' + input + '"') : input;

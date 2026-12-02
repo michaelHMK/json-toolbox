@@ -75,7 +75,8 @@ try {
     { name: 'compare', side: 'right', action: 'diff' },
   ]) {
     for (const type of ['paste', 'drop']) {
-      await page.goto(`${base}/${name}.html`);
+      await page.goto(`${base}/${name === 'unescape' ? 'escape' : name}.html`);
+      if (name === 'unescape') await page.locator('#mode-unescape').click();
       if (name === 'formatter') await page.locator('#auto-format').uncheck();
       const suffix = side ? '-' + side : '';
       const input = '#input' + suffix;

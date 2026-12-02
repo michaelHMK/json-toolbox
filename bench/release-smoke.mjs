@@ -40,19 +40,22 @@ try {
 
   const input = '{ "units": 7 }';
   const escaped = JSON.stringify(input).slice(1, -1);
-  for (const [tool, source, output] of [
-    ['formatter', input, JSON.stringify(JSON.parse(input), null, 2)],
-    ['minify', input, '{"units":7}'],
-    ['escape', input, escaped],
-    ['unescape', escaped, input],
-    ['yaml', input, 'units: 7\n'],
-    ['json-from-yaml', 'units: 7\n', '{\n  "units": 7\n}'],
+  for (const [tool, modeButton, source, output] of [
+    ['formatter', null, input, JSON.stringify(JSON.parse(input), null, 2)],
+    ['minify', null, input, '{"units":7}'],
+    ['escape', null, input, escaped],
+    ['escape', '#mode-unescape', escaped, input],
+    ['yaml', null, input, 'units: 7\n'],
+    ['yaml', '#mode-from-yaml', 'units: 7\n', '{\n  "units": 7\n}'],
   ]) {
     await page.goto(base + tool + '.html');
+    if (modeButton) await page.locator(modeButton).click();
     await page.locator('#input').fill(source);
     await page.locator(tool === 'formatter' ? '#btn-format' : '#btn-run').click();
     await page.waitForFunction((expected) => document.querySelector('#output-text').textContent === expected, output);
   }
+  await page.locator('#btn-swap-direction').click();
+  await page.waitForFunction(() => document.body.dataset.action === 'toYaml' && document.querySelector('#output-text').textContent === 'units: 7\n');
 
   // Exercise lazy CodeMirror loading under the packaged extension's strict CSP.
   await page.goto(base + 'formatter.html');
@@ -105,7 +108,7 @@ try {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   errors.push(...await page.evaluate(() => window.__smokeWindowErrors));
   assert.deepEqual(errors, []);
-  console.log(`✓ ${basename(archive)}: background worker and seven extension pages passed`);
+  console.log(`✓ ${basename(archive)}: background worker and five extension pages passed`);
 } finally {
   await context?.close();
   await rm(temp, { recursive: true, force: true });

@@ -160,7 +160,8 @@ export async function measureLargeEdits(browser, base, path) {
         if (message.type() === 'warning' && message.text() === 'Viewport failed to stabilize')
           errors.push(message.text());
       });
-      await page.goto(base + '/' + tool + '.html');
+      await page.goto(base + '/' + (tool === 'unescape' ? 'escape' : tool) + '.html');
+      if (tool === 'unescape') await page.locator('#mode-unescape').click();
       const compare = tool === 'compare';
       const input = page.locator(compare ? '#input-left' : '#input');
       const editor = page.locator('.large-input-editor .cm-content').first();

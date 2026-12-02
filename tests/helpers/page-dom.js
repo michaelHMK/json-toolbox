@@ -148,7 +148,7 @@ export function loadPage(name, {
   runTask = async () => ({ ok: true, result: {} }),
   expose,
   bodyDataset = {},
-  createFileImport = () => ({ reset() {} }),
+  createFileImport = () => ({ reset() {}, configure() {} }),
   createTaskRunner,
   translate = (key) => key,
   copyText = async () => true,

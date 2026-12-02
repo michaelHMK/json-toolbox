@@ -147,7 +147,8 @@ try {
     assert.match(await page.locator('#file-name').textContent(), /^drop\.json/);
 
     for (const action of ['minify', 'escape', 'unescape']) {
-      await page.goto(`${base}/${action}.html`);
+      await page.goto(`${base}/${action === 'unescape' ? 'escape' : action}.html`);
+      if (action === 'unescape') await page.locator('#mode-unescape').click();
       const original = '{\r\n "a": 1, "b": [true, null]\r\n}';
       const source = action === 'unescape' ? JSON.stringify(original).slice(1, -1) : original;
       const expected = action === 'minify' ? '{"a":1,"b":[true,null]}'
