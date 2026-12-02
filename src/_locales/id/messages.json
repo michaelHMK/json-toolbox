@@ -654,7 +654,7 @@
     "message": "Sertakan JSON text/plain"
   },
   "hintFileAccess": {
-    "message": "Untuk file file:// lokal, aktifkan “Izinkan akses ke URL file” di detail ekstensi."
+    "message": "Untuk file JSON lokal, aktifkan “Izinkan akses ke URL file” di detail ekstensi. Lalu matikan dan nyalakan kembali pemformatan otomatis di sini."
   },
   "errPageNotJson": {
     "message": "Halaman ini bukan JSON yang valid."

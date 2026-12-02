@@ -654,7 +654,7 @@
     "message": "Auch text/plain-JSON einbeziehen"
   },
   "hintFileAccess": {
-    "message": "Für lokale file://-Dateien in den Erweiterungsdetails „Zugriff auf Datei-URLs zulassen“ aktivieren."
+    "message": "Für lokale JSON-Dateien in den Erweiterungsdetails „Zugriff auf Datei-URLs zulassen“ aktivieren. Dann die automatische Formatierung hier aus- und wieder einschalten."
   },
   "errPageNotJson": {
     "message": "Diese Seite ist kein gültiges JSON."

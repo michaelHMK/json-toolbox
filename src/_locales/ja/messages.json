@@ -654,7 +654,7 @@
     "message": "text/plain の JSON も対象にする"
   },
   "hintFileAccess": {
-    "message": "ローカルの file:// JSON を整形するには、Chrome 拡張設定で「ファイルの URL へのアクセスを許可する」を有効にしてください。"
+    "message": "ローカルの JSON ファイルを整形するには、拡張機能の詳細で「ファイルの URL へのアクセスを許可する」をオンにし、ここで自動整形を一度オフにしてからオンに戻してください。"
   },
   "errPageNotJson": {
     "message": "このページは有効な JSON ではありません。"

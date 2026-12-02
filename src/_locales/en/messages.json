@@ -654,7 +654,7 @@
     "message": "Include text/plain JSON"
   },
   "hintFileAccess": {
-    "message": "To format local file:// JSON, enable “Allow access to file URLs” in Chrome extension settings."
+    "message": "For local JSON files, enable “Allow access to file URLs” in the extension details. Then turn auto-formatting off and back on here."
   },
   "errPageNotJson": {
     "message": "This page is not valid JSON."

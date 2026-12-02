@@ -654,7 +654,7 @@
     "message": "text/plain JSON’u da dahil et"
   },
   "hintFileAccess": {
-    "message": "Yerel file:// JSON için uzantı ayarlarından “Dosya URL’lerine erişime izin ver” seçeneğini açın."
+    "message": "Yerel JSON dosyaları için uzantı ayrıntılarında “Dosya URL’lerine erişime izin ver” seçeneğini açın. Ardından otomatik biçimlendirmeyi burada kapatıp yeniden açın."
   },
   "errPageNotJson": {
     "message": "Bu sayfa geçerli bir JSON değil."

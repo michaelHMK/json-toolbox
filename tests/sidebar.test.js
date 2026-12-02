@@ -344,7 +344,7 @@ function setupSettings({ granted = [], requestResult = true, plainText = false, 
     'auto-format-sub': subEl,
     'file-access-hint': fileHintEl,
   };
-  let grantedOrigins = new Set(granted === true ? AUTO_FORMAT_ORIGINS : (granted || []));
+  const grantedOrigins = new Set(granted === true ? AUTO_FORMAT_ORIGINS : (granted || []));
   let storedPlain = plainText;
   const unregistered = [];
   const runtimeMessages = [];
@@ -362,8 +362,10 @@ function setupSettings({ granted = [], requestResult = true, plainText = false, 
         return origins.every((o) => grantedOrigins.has(o));
       },
       async request({ origins }) {
-        assert.deepEqual(origins, AUTO_FORMAT_ORIGINS);
-        if (requestResult) grantedOrigins = new Set(AUTO_FORMAT_ORIGINS);
+        if (!fileAllowed && origins.includes('file:///*')) {
+          throw new Error("Extension must have file access enabled to request 'file:///*'.");
+        }
+        if (requestResult) origins.forEach((origin) => grantedOrigins.add(origin));
         return requestResult;
       },
       async remove({ origins }) {
@@ -427,28 +429,35 @@ test('auto-format settings reflect permissions, handle denied requests and parti
     denied.restore();
   }
 
-  const allowed = setupSettings({ granted: false, requestResult: true, fileAllowed: false });
-  try {
-    await new Promise(setImmediate);
-    allowed.autoToggle.click();
-    await new Promise(setImmediate);
-    assert.equal(allowed.autoToggle.getAttribute('aria-checked'), 'true');
-    assert.equal(allowed.subEl.hidden, false);
-    assert.equal(allowed.fileHintEl.hidden, false);
-    assert.deepEqual(allowed.runtimeMessages, [{ type: 'SYNC_AUTO_FORMAT' }]);
+  for (const [fileAllowed, expectedOrigins] of [
+    [false, ['http://*/*', 'https://*/*']],
+    [true, ['http://*/*', 'https://*/*', 'file:///*']],
+  ]) {
+    const allowed = setupSettings({ fileAllowed });
+    try {
+      await new Promise(setImmediate);
+      allowed.autoToggle.click();
+      await new Promise(setImmediate);
+      assert.equal(allowed.autoToggle.getAttribute('aria-checked'), 'true');
+      assert.deepEqual(allowed.getGranted(), expectedOrigins);
+      assert.equal(allowed.subEl.hidden, false);
+      assert.equal(allowed.fileHintEl.hidden, fileAllowed);
+      assert.deepEqual(allowed.runtimeMessages, [{ type: 'SYNC_AUTO_FORMAT' }]);
 
-    allowed.plainToggle.click();
-    await new Promise(setImmediate);
-    assert.equal(allowed.plainToggle.getAttribute('aria-checked'), 'true');
+      allowed.plainToggle.click();
+      await new Promise(setImmediate);
+      assert.equal(allowed.plainToggle.getAttribute('aria-checked'), 'true');
 
-    allowed.autoToggle.click();
-    await new Promise(setImmediate);
-    assert.equal(allowed.autoToggle.getAttribute('aria-checked'), 'false');
-    assert.equal(allowed.subEl.hidden, true);
-    assert.deepEqual(allowed.unregistered, ['json-toolbox-auto-format']);
-    assert.deepEqual(allowed.runtimeMessages, [{ type: 'SYNC_AUTO_FORMAT' }, { type: 'SYNC_AUTO_FORMAT' }]);
-  } finally {
-    allowed.restore();
+      allowed.autoToggle.click();
+      await new Promise(setImmediate);
+      assert.equal(allowed.autoToggle.getAttribute('aria-checked'), 'false');
+      assert.deepEqual(allowed.getGranted(), []);
+      assert.equal(allowed.subEl.hidden, true);
+      assert.deepEqual(allowed.unregistered, ['json-toolbox-auto-format']);
+      assert.deepEqual(allowed.runtimeMessages, [{ type: 'SYNC_AUTO_FORMAT' }, { type: 'SYNC_AUTO_FORMAT' }]);
+    } finally {
+      allowed.restore();
+    }
   }
 
   const partial = setupSettings({ granted: ['https://*/*'], fileAllowed: false });
@@ -456,7 +465,7 @@ test('auto-format settings reflect permissions, handle denied requests and parti
     await new Promise(setImmediate);
     assert.equal(partial.autoToggle.getAttribute('aria-checked'), 'true');
     assert.equal(partial.subEl.hidden, false);
-    assert.equal(partial.fileHintEl.hidden, true);
+    assert.equal(partial.fileHintEl.hidden, false);
 
     partial.autoToggle.click();
     await new Promise(setImmediate);

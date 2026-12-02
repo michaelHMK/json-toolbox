@@ -654,7 +654,7 @@
     "message": "Bao gồm JSON dạng text/plain"
   },
   "hintFileAccess": {
-    "message": "Để định dạng tệp file:// cục bộ, hãy bật “Cho phép truy cập vào URL của tệp” trong phần cài đặt tiện ích."
+    "message": "Để định dạng tệp JSON cục bộ, hãy bật “Cho phép truy cập vào URL của tệp” trong phần chi tiết tiện ích. Sau đó, tắt rồi bật lại tính năng tự động định dạng tại đây."
   },
   "errPageNotJson": {
     "message": "Trang này không phải là JSON hợp lệ."

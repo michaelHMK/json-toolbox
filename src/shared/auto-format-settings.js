@@ -1,4 +1,6 @@
-export const AUTO_FORMAT_ORIGINS = ['http://*/*', 'https://*/*', 'file:///*'];
+const WEB_ORIGINS = ['http://*/*', 'https://*/*'];
+const FILE_ORIGIN = 'file:///*';
+export const AUTO_FORMAT_ORIGINS = [...WEB_ORIGINS, FILE_ORIGIN];
 export const PLAIN_TEXT_STORAGE_KEY = 'formatPlainText';
 const AUTO_FORMAT_SCRIPT_ID = 'json-toolbox-auto-format';
 
@@ -33,10 +35,10 @@ function checkFileSchemeAccess() {
       if (typeof chrome !== 'undefined' && chrome.extension?.isAllowedFileSchemeAccess) {
         chrome.extension.isAllowedFileSchemeAccess((allowed) => resolve(Boolean(allowed)));
       } else {
-        resolve(true);
+        resolve(false);
       }
     } catch {
-      resolve(true);
+      resolve(false);
     }
   });
 }
@@ -50,6 +52,7 @@ export function initAutoFormatSettings() {
 
   let enabled = false;
   let plainText = false;
+  let fileAllowed = false;
   let busy = false;
 
   function render() {
@@ -79,14 +82,8 @@ export function initAutoFormatSettings() {
     } catch {
       plainText = false;
     }
-    if (fileHintEl) {
-      if (enabled && granted.includes('file:///*')) {
-        const fileAllowed = await checkFileSchemeAccess();
-        fileHintEl.hidden = fileAllowed;
-      } else {
-        fileHintEl.hidden = true;
-      }
-    }
+    fileAllowed = await checkFileSchemeAccess();
+    if (fileHintEl) fileHintEl.hidden = !enabled || (fileAllowed && granted.includes(FILE_ORIGIN));
     render();
   }
 
@@ -96,7 +93,9 @@ export function initAutoFormatSettings() {
     const turningOn = !enabled;
     Promise.resolve((async () => {
       if (turningOn) {
-        const result = await chrome.permissions.request({ origins: AUTO_FORMAT_ORIGINS });
+        // Chrome rejects the entire request if file URLs are blocked. Request during the click gesture.
+        const origins = fileAllowed ? AUTO_FORMAT_ORIGINS : WEB_ORIGINS;
+        const result = await chrome.permissions.request({ origins });
         enabled = Boolean(result);
         if (enabled) await notifyBackgroundSync();
       } else {
@@ -142,6 +141,7 @@ export function initAutoFormatSettings() {
     });
   }
 
-  void refresh();
+  autoToggle.disabled = true;
+  void refresh().finally(() => { autoToggle.disabled = false; });
   return { refresh };
 }
