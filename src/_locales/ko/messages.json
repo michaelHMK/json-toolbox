@@ -654,7 +654,7 @@
     "message": "text/plain JSON도 포함"
   },
   "hintFileAccess": {
-    "message": "로컬 file:// JSON을 서식화하려면 확장 프로그램 설정에서 \"파일 URL에 대한 액세스 허용\"을 켜세요."
+    "message": "로컬 JSON 파일에 자동 서식을 적용하려면 확장 프로그램 세부정보에서 “파일 URL에 대한 액세스 허용”을 켜세요. 그런 다음 여기에서 “JSON 페이지 자동 서식”을 껐다가 다시 켜세요."
   },
   "errPageNotJson": {
     "message": "이 페이지는 유효한 JSON이 아닙니다."

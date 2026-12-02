@@ -654,7 +654,7 @@
     "message": "同时识别 text/plain 中的 JSON"
   },
   "hintFileAccess": {
-    "message": "如需格式化本地 file:// JSON 文件，请在扩展详情页开启“允许访问文件网址”。"
+    "message": "如需格式化本地 JSON 文件，请在扩展详情页开启“允许访问文件网址”，再回到这里关闭并重新开启自动格式化。"
   },
   "errPageNotJson": {
     "message": "此页面不是有效的 JSON。"

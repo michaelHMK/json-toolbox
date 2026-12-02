@@ -654,7 +654,7 @@
     "message": "Incluir JSON em text/plain"
   },
   "hintFileAccess": {
-    "message": "Para ficheiros file:// locais, ative “Permitir acesso a URLs de ficheiro” nos detalhes da extensão."
+    "message": "Para ficheiros JSON locais, ative «Permitir acesso a URLs de ficheiro» nos detalhes da extensão. Depois, desative e volte a ativar a formatação automática aqui."
   },
   "errPageNotJson": {
     "message": "Esta página não é JSON válido."

@@ -289,7 +289,7 @@ export function renderNavigation() {
         el('span', { class: 'switch-track', 'aria-hidden': 'true' }, el('span', { class: 'switch-thumb' })),
       ),
       el('p', { id: 'file-access-hint', class: 'settings-hint', 'data-i18n': 'hintFileAccess', hidden: true },
-        'Enable "Allow access to file URLs" in extension settings to format local file:// JSON.'),
+        'For local JSON files, enable “Allow access to file URLs” in the extension details. Then turn auto-formatting off and back on here.'),
     ),
   );
 

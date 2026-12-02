@@ -654,7 +654,7 @@
     "message": "Uwzględniaj także JSON text/plain"
   },
   "hintFileAccess": {
-    "message": "Aby formatować lokalne pliki file://, włącz „Zezwalaj na dostęp do adresów URL plików” w ustawieniach rozszerzenia."
+    "message": "Aby formatować lokalne pliki JSON, włącz „Zezwalaj na dostęp do adresów URL plików” w szczegółach rozszerzenia. Następnie wyłącz i ponownie włącz tutaj automatyczne formatowanie."
   },
   "errPageNotJson": {
     "message": "Ta strona nie zawiera prawidłowego formatu JSON."

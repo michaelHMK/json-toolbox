@@ -654,7 +654,7 @@
     "message": "Include și JSON text/plain"
   },
   "hintFileAccess": {
-    "message": "Pentru fișiere locale file://, activează „Permite accesul la adresele URL ale fișierelor” în detaliile extensiei."
+    "message": "Pentru fișiere JSON locale, activează „Permite accesul la adresele URL ale fișierelor” în detaliile extensiei. Apoi dezactivează și reactivează aici formatarea automată."
   },
   "errPageNotJson": {
     "message": "Această pagină nu este JSON valid."

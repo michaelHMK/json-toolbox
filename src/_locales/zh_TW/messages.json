@@ -654,7 +654,7 @@
     "message": "同時識別 text/plain 中的 JSON"
   },
   "hintFileAccess": {
-    "message": "若要格式化本機 file:// JSON，請在擴充功能詳情頁開啟「允許存取檔案網址」。"
+    "message": "若要格式化本機 JSON 檔案，請在擴充功能詳情頁開啟「允許存取檔案網址」，再回到這裡關閉並重新開啟自動格式化。"
   },
   "errPageNotJson": {
     "message": "此頁面不是有效的 JSON。"
