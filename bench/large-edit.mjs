@@ -140,6 +140,95 @@ async function verifyMiddleEdit(page, editor, sourceLength) {
   await view.dispose();
 }
 
+async function verifyVerticalThumbDrag(context, base, errors) {
+  // Exceed CodeMirror's 7M px BigScaler threshold (~400k lines) so both height
+  // pinning and BigScaler viewport projection are exercised.
+  const lines = ['['];
+  for (let index = 0; index < 400000; index++) lines.push(index === 399999 ? '  1' : '  1,');
+  lines.push(']');
+  const buffer = Buffer.from(lines.join('\n'));
+  const page = await context.newPage();
+  page.setDefaultTimeout(60000);
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'warning' && message.text() === 'Viewport failed to stabilize')
+      errors.push(message.text());
+  });
+  try {
+    await page.goto(base + '/yaml.html');
+    await page.locator('#file-input').setInputFiles({
+      name: 'multiline-400k.json',
+      mimeType: 'application/json',
+      buffer,
+    });
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('.large-input-editor .cm-scroller');
+      return scroller && scroller.scrollHeight > 6000000;
+    });
+    await page.waitForFunction(() => document.querySelector('#status').textContent || !document.querySelector('#error').hidden);
+    // Keep Chromium's native scrollbar (not ::-webkit-scrollbar) so the
+    // compositor-driven thumb-drag path is exercised.
+    const metrics = await page.evaluate(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const scroller = document.querySelector('.large-input-editor .cm-scroller');
+      const rect = scroller.getBoundingClientRect();
+      const width = scroller.offsetWidth - scroller.clientWidth;
+      return {
+        x: rect.left + scroller.clientWidth + width / 2,
+        top: rect.top,
+        clientHeight: scroller.clientHeight,
+        scrollHeight: scroller.scrollHeight,
+        width,
+      };
+    });
+    assert.ok(metrics.width > 0, 'vertical scrollbar is visible');
+
+    // Regardless of platform arrow buttons or thumb height, track travel is
+    // strictly shorter than clientHeight, so 1:1 tracking must satisfy
+    // ratio > travel / clientHeight and advance on every drag step.
+    const startY = metrics.top + 30;
+    const travel = Math.round(metrics.clientHeight * 0.6);
+    const minExpectedRatio = travel / metrics.clientHeight;
+    const steps = 10;
+    await page.mouse.move(metrics.x, startY);
+    await page.mouse.down();
+    let droppedSteps = 0;
+    for (let step = 1; step <= steps; step++) {
+      const before = await page.evaluate(() => document.querySelector('.large-input-editor .cm-scroller').scrollTop);
+      await page.mouse.move(metrics.x, startY + (travel * step) / steps);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const after = await page.evaluate(() => document.querySelector('.large-input-editor .cm-scroller').scrollTop);
+      if (after <= before) droppedSteps++;
+    }
+    await page.mouse.up();
+    const ratio = await page.evaluate(() => {
+      const scroller = document.querySelector('.large-input-editor .cm-scroller');
+      return scroller.scrollTop / (scroller.scrollHeight - scroller.clientHeight);
+    });
+    assert.equal(droppedSteps, 0, 'every vertical scrollbar drag step should advance scrollTop');
+    assert.ok(ratio > minExpectedRatio,
+      `vertical thumb should track pointer 1:1 (actual=${ratio.toFixed(3)}, minExpected=${minExpectedRatio.toFixed(3)})`);
+
+    // Scrolling to the very bottom must render the final line inside the viewport.
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.large-input-editor .cm-scroller');
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    const lastVisible = await page.evaluate(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const { EditorView } = await import('/vendor/codemirror.js');
+      const view = EditorView.findFromDOM(document.querySelector('.large-input-editor .cm-content'));
+      const bounds = view.scrollDOM.getBoundingClientRect();
+      const tail = view.coordsForChar(view.state.doc.length - 1);
+      return view.viewport.to === view.state.doc.length &&
+        tail && tail.top >= bounds.top - 1 && tail.bottom <= bounds.bottom + 2;
+    });
+    assert.ok(lastVisible, 'final line should be visible at bottom of multiline large document');
+  } finally {
+    await page.close();
+  }
+}
+
 export async function measureLargeEdits(browser, base, path) {
   const buffer = path ? await readFile(path) : makeFixture();
   const name = path ? basename(path) : 'generated-10MiB.min.json';
@@ -234,6 +323,7 @@ export async function measureLargeEdits(browser, base, path) {
       rows.push({ scenario: 'edit-' + tool, file: name, bytes: buffer.length, chars: source.length, importToEditorMs, keyMs, renderedChars });
       await page.close();
     }
+    await verifyVerticalThumbDrag(context, base, errors);
     assert.deepEqual(errors, []);
     return rows;
   } finally {

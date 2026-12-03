@@ -213,7 +213,7 @@ npm ci --prefix scripts/vendor-yaml --ignore-scripts --no-audit --no-fund
 npm run build --prefix scripts/vendor-yaml
 ```
 
-The lockfiles pin the packages and esbuild. The editor build applies `scripts/vendor-codemirror/long-line-scroll.patch` to `@codemirror/view` and writes `src/vendor/codemirror.js` with `codemirror.LICENSE.txt`; the YAML build outputs `src/vendor/yaml.js` with `yaml.LICENSE.txt`. When updating dependencies, review the patch/output and commit the lockfile and generated files together. See [editor licenses](src/vendor/codemirror.LICENSE.txt) and [YAML license](src/vendor/yaml.LICENSE.txt).
+The lockfiles pin the packages and esbuild. The editor build applies `scripts/vendor-codemirror/long-line-scroll.patch` and `scripts/vendor-codemirror/vertical-scroll.patch` to `@codemirror/view` and writes `src/vendor/codemirror.js` with `codemirror.LICENSE.txt`; the YAML build outputs `src/vendor/yaml.js` with `yaml.LICENSE.txt`. When updating dependencies, review the patch/output and commit the lockfile and generated files together. See [editor licenses](src/vendor/codemirror.LICENSE.txt) and [YAML license](src/vendor/yaml.LICENSE.txt).
 
 ## Regenerate Icons
 

@@ -1,0 +1,212 @@
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2910,6 +2910,7 @@
+         this.impreciseAnchor = null;
+         this.impreciseHead = null;
+         this.forceSelection = false;
++        this.lastPinnedHeight = "";
+         // Used by the resize observer to ignore resizes that we caused
+         // ourselves
+         this.lastUpdate = Date.now();
+@@ -2965,6 +2966,7 @@
+         if (composition && !changedRanges.some(r => r.fromA <= composition.range.fromA && r.toA >= composition.range.toA))
+             changedRanges = composition.range.addToSet(changedRanges.slice());
+         if ((this.tile.flags & 2 /* TileFlag.Synced */) && changedRanges.length == 0) {
++            this.syncPinnedHeight();
+             return false;
+         }
+         else {
+@@ -2974,11 +2976,24 @@
+             return true;
+         }
+     }
++    pinnedHeight() {
++        if (this.view.viewport.from > 0 || this.view.viewport.to < this.view.state.doc.length)
++            return Math.round(this.view.viewState.contentHeight / this.view.scaleY) + "px";
++        return "";
++    }
++    syncPinnedHeight() {
++        let height = this.pinnedHeight();
++        if (this.lastPinnedHeight != height) {
++            this.lastPinnedHeight = height;
++            this.view.observer.ignore(() => { this.tile.dom.style.height = height; });
++        }
++    }
+     // Used by update and the constructor do perform the actual DOM
+     // update
+     updateInner(changes, composition) {
+         this.view.viewState.mustMeasureContent = true;
+         let { observer } = this.view;
++        let pinnedHeight = this.pinnedHeight();
+         observer.ignore(() => {
+             if (composition || changes.length) {
+                 let oldTile = this.tile;
+@@ -2991,8 +3006,19 @@
+             // Lock the height during redrawing, since Chrome sometimes
+             // messes with the scroll position during DOM mutation (though
+             // no relayout is triggered and I cannot imagine how it can
+-            // recompute the scroll position without a layout)
+-            this.tile.dom.style.height = this.view.viewState.contentHeight / this.view.scaleY + "px";
++            // recompute the scroll position without a layout).
++            // When block gaps virtualize vertical content, keep the rounded
++            // height pinned afterwards so subpixel gap/line rounding never
++            // jitters scrollHeight and drops scrollbar thumb drag events.
++            if (pinnedHeight) {
++                if (this.lastPinnedHeight != pinnedHeight) {
++                    this.lastPinnedHeight = pinnedHeight;
++                    this.tile.dom.style.height = pinnedHeight;
++                }
++            }
++            else {
++                this.tile.dom.style.height = this.view.viewState.contentHeight / this.view.scaleY + "px";
++            }
+             this.tile.dom.style.flexBasis = this.minWidth ? this.minWidth + "px" : "";
+             // Chrome will sometimes, when DOM mutations occur directly
+             // around the selection, get confused and report a different
+@@ -3002,7 +3028,10 @@
+             this.tile.sync(track);
+             if (track && (track.written || observer.selectionRange.focusNode != track.node || !this.tile.dom.contains(track.node)))
+                 this.forceSelection = true;
+-            this.tile.dom.style.height = "";
++            if (!pinnedHeight) {
++                this.lastPinnedHeight = "";
++                this.tile.dom.style.height = "";
++            }
+         });
+         let gaps = [];
+         if (this.view.viewport.from || this.view.viewport.to < this.view.state.doc.length)
+@@ -6287,7 +6316,7 @@
+         this.stateDeco = staticDeco(this.state);
+         let contentChanges = update.changedRanges;
+         let heightChanges = ChangedRange.extendWithRanges(contentChanges, heightRelevantDecoChanges(prevDeco, this.stateDeco, update ? update.changes : ChangeSet.empty(this.state.doc.length)));
+-        let prevHeight = this.heightMap.height;
++        let prevHeight = this.heightMap.height, prevDocHeight = this.docHeight;
+         let scrollAnchor = this.scrolledToBottom ? null : this.scrollAnchorAt(this.scrollOffset);
+         clearHeightChangeFlag();
+         this.heightMap = this.heightMap.applyChanges(this.stateDeco, update.startState.doc, this.heightOracle.setDoc(this.state.doc), heightChanges);
+@@ -6299,7 +6328,7 @@
+         }
+         else {
+             this.scrollAnchorPos = -1;
+-            this.scrollAnchorHeight = prevHeight;
++            this.scrollAnchorHeight = prevDocHeight;
+         }
+         let viewport = heightChanges.length ? this.mapViewport(this.viewport, update.changes) : this.viewport;
+         if (scrollTarget && (scrollTarget.range.head < viewport.from || scrollTarget.range.head > viewport.to) ||
+@@ -6409,12 +6438,12 @@
+             if (heightChangeFlag)
+                 result |= 2 /* UpdateFlag.Height */;
+         }
++        if (result & 2 /* UpdateFlag.Height */)
++            result |= this.updateScaler();
+         let viewportChange = !this.viewportIsAppropriate(this.viewport, bias) ||
+             this.scrollTarget && (this.scrollTarget.range.head < this.viewport.from ||
+                 this.scrollTarget.range.head > this.viewport.to);
+         if (viewportChange) {
+-            if (result & 2 /* UpdateFlag.Height */)
+-                result |= this.updateScaler();
+             this.viewport = this.getViewport(bias, this.scrollTarget);
+             result |= this.updateForViewport();
+         }
+@@ -6441,8 +6470,39 @@
+         // since the last update). It'll hold a number between 0 and 1
+         let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+-        let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let vpFromHeight, vpToHeight;
++        if (this.scaler.scale < 1) {
++            let pv = this.pixelViewport;
++            let viewHeight = Math.max(0, pv.bottom - pv.top);
++            let topInVP = this.scaler.viewports.some(vp => pv.top >= vp.domTop && pv.top <= vp.domBottom);
++            let botInVP = !topInVP && this.scaler.viewports.some(vp => pv.bottom >= vp.domTop && pv.bottom <= vp.domBottom);
++            if (topInVP) {
++                let top = this.scaler.fromDOM(pv.top);
++                vpFromHeight = top - marginTop * 1000 /* VP.Margin */;
++                vpToHeight = top + viewHeight + (1 - marginTop) * 1000 /* VP.Margin */;
++            }
++            else if (botInVP) {
++                let bottom = this.scaler.fromDOM(pv.bottom);
++                vpFromHeight = Math.max(0, bottom - viewHeight) - marginTop * 1000 /* VP.Margin */;
++                vpToHeight = bottom + (1 - marginTop) * 1000 /* VP.Margin */;
++            }
++            else {
++                let mTop = Math.max(0.25, Math.min(0.75, marginTop)) * 1000 /* VP.Margin */;
++                let mBot = 1000 /* VP.Margin */ - mTop;
++                let domTop = Math.max(0, Math.min(7000000 /* VP.MaxDOMHeight */, pv.top - mTop));
++                let domBottom = Math.max(domTop, Math.min(7000000 /* VP.MaxDOMHeight */, pv.bottom + mBot));
++                let targetHeight = domBottom - domTop;
++                let scale = map.height > targetHeight ? (7000000 /* VP.MaxDOMHeight */ - targetHeight) / (map.height - targetHeight) : 1;
++                vpFromHeight = scale > 0 ? domTop / scale : 0;
++                vpToHeight = vpFromHeight + targetHeight;
++            }
++        }
++        else {
++            let { visibleTop, visibleBottom } = this;
++            vpFromHeight = visibleTop - marginTop * 1000 /* VP.Margin */;
++            vpToHeight = visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */;
++        }
++        let viewport = new Viewport(map.lineAt(vpFromHeight, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(vpToHeight, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -8227,20 +8287,25 @@
+         let updated = null;
+         let scroll = this.viewState.scrollParent, scrollOffset = this.viewState.getScrollOffset();
+         let { scrollAnchorPos, scrollAnchorHeight } = this.viewState;
++        let anchorInViewport = true;
+         if (Math.abs(scrollOffset - this.viewState.scrollOffset) > 1)
+             scrollAnchorHeight = -1;
+         this.viewState.scrollAnchorHeight = -1;
+         try {
+             for (let i = 0;; i++) {
++                let prevScaler = this.viewState.scaler;
+                 if (scrollAnchorHeight < 0) {
+                     if (isScrolledToBottom(scroll || this.win)) {
+                         scrollAnchorPos = -1;
+-                        scrollAnchorHeight = this.viewState.heightMap.height;
++                        scrollAnchorHeight = this.viewState.docHeight;
++                        anchorInViewport = true;
+                     }
+                     else {
+                         let block = this.viewState.scrollAnchorAt(scrollOffset);
+                         scrollAnchorPos = block.from;
+                         scrollAnchorHeight = block.top;
++                        anchorInViewport = this.viewState.scaler.scale == 1 ||
++                            (block.from >= this.viewState.viewport.from && block.to <= this.viewState.viewport.to);
+                     }
+                 }
+                 this.updateState = 1 /* UpdateState.Measuring */;
+@@ -8294,16 +8359,18 @@
+                     }
+                 if (redrawn)
+                     this.docView.updateSelection(true);
+-                if (!update.viewportChanged && this.measureRequests.length == 0) {
++                let scalerShifted = update.viewportChanged && anchorInViewport && scrollAnchorPos >= 0 &&
++                    !this.viewState.scrollTarget && this.viewState.scaler.scale < 1 && !prevScaler.eq(this.viewState.scaler);
++                if ((!update.viewportChanged && this.measureRequests.length == 0) || scalerShifted) {
+                     if (this.viewState.editorHeight) {
+-                        if (this.viewState.scrollTarget) {
++                        if (!scalerShifted && this.viewState.scrollTarget) {
+                             this.docView.scrollIntoView(this.viewState.scrollTarget);
+                             this.viewState.scrollTarget = null;
+                             scrollAnchorHeight = -1;
+                             continue;
+                         }
+-                        else {
+-                            let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.heightMap.height :
++                        else if (anchorInViewport) {
++                            let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.docHeight :
+                                 this.viewState.lineBlockAt(scrollAnchorPos).top;
+                             let diff = (newAnchorHeight - scrollAnchorHeight) / this.scaleY;
+                             if ((diff > 1 || diff < -1) &&
+@@ -8320,7 +8387,8 @@
+                             }
+                         }
+                     }
+-                    break;
++                    if (!scalerShifted)
++                        break;
+                 }
+             }
+         }

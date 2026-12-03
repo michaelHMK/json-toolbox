@@ -213,7 +213,7 @@ npm ci --prefix scripts/vendor-yaml --ignore-scripts --no-audit --no-fund
 npm run build --prefix scripts/vendor-yaml
 ```
 
-锁文件固定了各依赖与 esbuild 的版本。编辑器构建会先将 `scripts/vendor-codemirror/long-line-scroll.patch` 应用到 `@codemirror/view` 再输出 `src/vendor/codemirror.js` 与许可证文件；YAML 构建输出 `src/vendor/yaml.js` 与 `yaml.LICENSE.txt`。更新依赖时请复核产物并同步提交锁文件与生成文件。[编辑器许可证](src/vendor/codemirror.LICENSE.txt) · [YAML 许可证](src/vendor/yaml.LICENSE.txt)
+锁文件固定了各依赖与 esbuild 的版本。编辑器构建会先将 `scripts/vendor-codemirror/long-line-scroll.patch` 与 `scripts/vendor-codemirror/vertical-scroll.patch` 应用到 `@codemirror/view` 再输出 `src/vendor/codemirror.js` 与许可证文件；YAML 构建输出 `src/vendor/yaml.js` 与 `yaml.LICENSE.txt`。更新依赖时请复核产物并同步提交锁文件与生成文件。[编辑器许可证](src/vendor/codemirror.LICENSE.txt) · [YAML 许可证](src/vendor/yaml.LICENSE.txt)
 
 ## 重新生成图标
 
