@@ -137,9 +137,7 @@ export function renderNavigation() {
     title: collapsed ? null : 'Collapse sidebar (Cmd/Ctrl + B)',
   },
     svgIcon('sidebar-toggle-icon', [
-      ['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }],
-      ['path', { d: 'M9 4v16' }],
-      ['path', { class: 'sidebar-toggle-chevron', d: 'M16 9.5 13.5 12 16 14.5' }],
+      ['path', { d: 'M4 7h16M4 12h16M4 17h16' }],
     ]),
     el('span', {
       class: 'sidebar-toggle-label',
@@ -148,8 +146,8 @@ export function renderNavigation() {
     }, collapsed ? 'Expand sidebar (Cmd/Ctrl + B)' : 'Collapse sidebar'),
   );
 
+  const header = el('div', { class: 'sidebar-header' }, toggle, brand);
   const heading = el('div', { class: 'nav-heading', 'data-i18n': 'navTools' }, 'TOOLS');
-  const sectionBar = el('div', { class: 'sidebar-section-bar' }, heading, toggle);
 
   const nav = el('nav', { class: 'main-nav', 'aria-label': 'JSON' },
     ...navItems.map((item) => {
@@ -222,23 +220,17 @@ export function renderNavigation() {
     id: 'settings-trigger',
     class: 'settings-trigger',
     type: 'button',
-    'aria-haspopup': 'dialog',
-    'aria-expanded': 'false',
     'aria-controls': 'settings-panel',
     'data-i18n-aria-label': 'settingsLabel',
     'aria-label': 'SETTINGS',
   },
     svgIcon('nav-icon setting-icon', settingsIconShapes),
-    el('span', { class: 'settings-trigger-copy', 'aria-hidden': 'true' },
-      el('span', { class: 'settings-trigger-title', 'data-i18n': 'settingsLabel' }, 'SETTINGS'),
-      el('span', { class: 'settings-trigger-name', 'data-i18n': 'autoFormatPages' }, 'Auto-format JSON pages'),
-    ),
   );
 
   const settingsPanel = el('div', {
     id: 'settings-panel',
     class: 'settings-panel',
-    role: collapsed ? 'dialog' : 'group',
+    role: 'group',
     'aria-labelledby': 'settings-heading',
   },
     el('div', { class: 'settings-panel-content' },
@@ -258,8 +250,6 @@ export function renderNavigation() {
         ),
         el('span', { class: 'switch-track', 'aria-hidden': 'true' }, el('span', { class: 'switch-thumb' })),
       ),
-      el('p', { class: 'settings-desc', 'data-i18n': 'autoFormatPagesTitle' },
-        'Automatically format JSON responses on visited pages'),
       el('div', { id: 'auto-format-sub', class: 'settings-sub', hidden: true },
         el('button', {
           id: 'auto-format-plain-text',
@@ -283,9 +273,9 @@ export function renderNavigation() {
   );
 
   const bottom = el('div', { class: 'sidebar-bottom' },
-    el('div', { class: 'theme-picker' }, themeTrigger, themeSwitch),
     settingsSection,
-    el('div', { class: 'sidebar-footer', tabindex: '0' },
+    el('div', { class: 'theme-picker' }, themeTrigger, themeSwitch),
+    el('div', { class: 'sidebar-footer' },
       el('span', { class: 'local-dot', 'aria-hidden': 'true' }),
       el('span', { class: 'sidebar-footer-label' },
         el('span', { class: 'sidebar-footer-text', 'data-i18n': 'localOnly' }, 'All data stays on your device'),
@@ -293,5 +283,8 @@ export function renderNavigation() {
     ),
   );
 
-  document.getElementById('sidebar').replaceChildren(brand, sectionBar, nav, bottom);
+  const body = el('div', { class: 'sidebar-body' }, heading, nav, bottom);
+  const surface = el('div', { class: 'sidebar-surface' }, header, body);
+
+  document.getElementById('sidebar').replaceChildren(surface);
 }
