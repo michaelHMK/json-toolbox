@@ -337,3 +337,39 @@ test('toYaml and fromYaml preserve number literals, indent and error locations',
   assert.equal(badYaml.code, 'YAML_NON_FINITE');
   assert.deepEqual([badYaml.line, badYaml.column], [1, 4]);
 });
+
+test('properties conversion actions forward options, preserve literals, support lenient JSON and report locations', () => {
+  const handler = createTaskHandler();
+  const propsSource = 'server.port = 8080\nserver.big = 9007199254740993\nlabels.country = NO\n';
+
+  const toYaml = run('propertiesToYaml', propsSource, {}, handler);
+  assert.match(toYaml.text, /port: 8080/);
+  assert.match(toYaml.text, /big: 9007199254740993/);
+  assert.match(toYaml.text, /country: 'NO'/);
+
+  const toJson = run('propertiesToJson', propsSource, { indent: '4', inferTypes: false }, handler);
+  assert.equal(
+    toJson.text,
+    '{\n    "server": {\n        "port": "8080",\n        "big": "9007199254740993"\n    },\n    "labels": {\n        "country": "NO"\n    }\n}',
+  );
+
+  const jsonToProps = run('jsonToProperties', '// comment\n{server: {port: 8080, dec: 1.20},}', {}, handler);
+  assert.equal(jsonToProps.lenient, true);
+  assert.equal(jsonToProps.text, 'server.port=8080\nserver.dec=1.20\n');
+
+  const yamlToProps = run('yamlToProperties', 'a: 1\n---\nb: 2\n', {}, handler);
+  assert.equal(yamlToProps.multiDocument, true);
+  assert.equal(yamlToProps.documentCount, 2);
+  assert.equal(yamlToProps.text, '[0].a=1\n[1].b=2\n');
+
+  assert.equal(run('yamlToProperties', '# comment only\n', {}, handler).text, '');
+
+  const conflict = handler({ action: 'propertiesToYaml', text: 'a.b = 1\na.b.c = 2\n' });
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.code, 'PROPERTIES_CONFLICT');
+  assert.deepEqual([conflict.line, conflict.column], [2, 1]);
+
+  const scalarRoot = handler({ action: 'jsonToProperties', text: '42' });
+  assert.equal(scalarRoot.ok, false);
+  assert.equal(scalarRoot.code, 'PROPERTIES_NON_CONTAINER');
+});

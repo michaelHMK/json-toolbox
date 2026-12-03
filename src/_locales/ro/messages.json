@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "Analizat ca JSONC/JSON5 (comentarii eliminate, ieșire JSON standard)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "Convertește JSON sau JSONC/JSON5 în YAML 1.2 păstrând precizia numerelor."
   },
@@ -537,13 +525,13 @@
     "message": "Convertește"
   },
   "btnToYamlTitle": {
-    "message": "Convertește JSON în YAML"
+    "message": "Convertește în YAML"
   },
   "btnFromYaml": {
     "message": "Convertește"
   },
   "btnFromYamlTitle": {
-    "message": "Convertește YAML în JSON"
+    "message": "Convertește în JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ Inversează direcția"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "Intrarea YAML depășește limita de conversie de 10 MiB."
+  },
+  "titleConvert": {
+    "message": "Convertor - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Convertor"
+  },
+  "labelFrom": {
+    "message": "Din"
+  },
+  "labelTo": {
+    "message": "În"
+  },
+  "labelInferTypes": {
+    "message": "Dedu tipurile"
+  },
+  "labelInferTypesTitle": {
+    "message": "Convertește numerele, valorile booleene și null în loc să păstreze toate valorile ca șiruri"
+  },
+  "btnToProperties": {
+    "message": "Convertește"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Convertește în Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "Convertește fișiere Java/Spring .properties în YAML 1.2 structurat."
+  },
+  "descPropertiesToJson": {
+    "message": "Convertește fișiere Java/Spring .properties în JSON formatat."
+  },
+  "descJsonToProperties": {
+    "message": "Aplatizează JSON sau JSONC/JSON5 în perechi cheie-valoare .properties."
+  },
+  "descYamlToProperties": {
+    "message": "Aplatizează documente YAML în perechi cheie-valoare .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "Lipește .properties sau trage un fișier .properties aici… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Alege un fișier .properties local sau trage-l în panoul de intrare"
+  },
+  "fileDropPropertiesHint": {
+    "message": "Eliberează pentru a importa un fișier .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "Sunt acceptate doar fișierele .properties"
+  },
+  "errFileMultipleProperties": {
+    "message": "Importă un singur fișier .properties o dată"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Introdu mai întâi conținut .properties"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Eroare de analiză Properties: "
+  },
+  "errInvalidProperties": {
+    "message": "Sintaxă .properties nevalidă."
+  },
+  "errPropertiesConflict": {
+    "message": "Conflict de cale a cheii: nu se pot amesteca scalar, obiect și matrice pe aceeași cale."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "Indexul matricei depășește limita acceptată (10.000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Intrarea Properties depășește limita de conversie de 10 MiB."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Ieșirea Properties necesită un obiect sau o matrice la nivelul rădăcină."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Convertit în Properties · $count$ car. · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

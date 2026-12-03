@@ -733,3 +733,11 @@ export function formatJson(text, { indent = '2', includeNumberLiterals = false, 
   numberLiterals ??= collectNumberLiterals(text);
   return { text: stringifyJson(data, numberLiterals, indentUnit), data: includeData ? data : undefined, numberLiterals };
 }
+
+/**
+ * 将已解析的数据按指定缩进序列化为 JSON，并回填高精度数字字面量。
+ */
+export function stringifyJsonData(data, { indent = '2', numberLiterals = null } = {}) {
+  const indentUnit = indent === null ? null : normalizeJsonIndent(indent);
+  return stringifyJson(data, numberLiterals, indentUnit);
+}

@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "Przeanalizowano jako JSONC/JSON5 (komentarze usunięte, standardowy wynik JSON)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "Konwertuj JSON lub JSONC/JSON5 do YAML 1.2 z zachowaniem dokładności liczb."
   },
@@ -537,13 +525,13 @@
     "message": "Konwertuj"
   },
   "btnToYamlTitle": {
-    "message": "Konwertuj JSON na YAML"
+    "message": "Konwertuj na YAML"
   },
   "btnFromYaml": {
     "message": "Konwertuj"
   },
   "btnFromYamlTitle": {
-    "message": "Konwertuj YAML na JSON"
+    "message": "Konwertuj na JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ Zamień kierunek"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "Dane wejściowe YAML przekraczają limit konwersji 10 MiB."
+  },
+  "titleConvert": {
+    "message": "Konwerter - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Konwerter"
+  },
+  "labelFrom": {
+    "message": "Z"
+  },
+  "labelTo": {
+    "message": "Na"
+  },
+  "labelInferTypes": {
+    "message": "Wnioskuj typy"
+  },
+  "labelInferTypesTitle": {
+    "message": "Konwertuj liczby, wartości logiczne i null zamiast zachowywać wszystkie wartości jako tekst"
+  },
+  "btnToProperties": {
+    "message": "Konwertuj"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Konwertuj na Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "Konwertuj pliki Java/Spring .properties na ustrukturyzowany YAML 1.2."
+  },
+  "descPropertiesToJson": {
+    "message": "Konwertuj pliki Java/Spring .properties na sformatowany JSON."
+  },
+  "descJsonToProperties": {
+    "message": "Spłaszcz JSON lub JSONC/JSON5 do par klucz-wartość .properties."
+  },
+  "descYamlToProperties": {
+    "message": "Spłaszcz dokumenty YAML do par klucz-wartość .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "Wklej .properties lub upuść plik .properties tutaj… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Wybierz lokalny plik .properties lub upuść go w polu wejściowym"
+  },
+  "fileDropPropertiesHint": {
+    "message": "Upuść, aby zaimportować plik .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "Obsługiwane są tylko pliki .properties"
+  },
+  "errFileMultipleProperties": {
+    "message": "Importuj tylko jeden plik .properties naraz"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Najpierw wprowadź zawartość .properties"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Błąd analizy Properties: "
+  },
+  "errInvalidProperties": {
+    "message": "Nieprawidłowa składnia .properties."
+  },
+  "errPropertiesConflict": {
+    "message": "Konflikt ścieżki klucza: nie można mieszać skalara, obiektu i tablicy w tej samej ścieżce."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "Indeks tablicy przekracza obsługiwany limit (10 000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Dane wejściowe Properties przekraczają limit konwersji 10 MiB."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Wynik Properties wymaga obiektu lub tablicy na najwyższym poziomie."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Przekonwertowano na Properties · $count$ zn. · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

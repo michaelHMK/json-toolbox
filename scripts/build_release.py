@@ -36,6 +36,7 @@ RUNTIME_FILES = (
     'shared/virtual-tree.js', 'shared/virtual-text.js',
     'worker/index.js', 'worker/tasks.js', 'worker/tree-tasks.js',
     'core/json.js', 'core/lenient-json.js', 'core/yaml-emit.js', 'core/yaml-to-json.js',
+    'core/properties.js',
     'core/json-path.js', 'core/parse-error.js', 'core/preview.js',
     'core/tree-model.js', 'core/escape.js', 'core/search.js',
     'core/structural-diff.js', 'core/text-diff.js', 'core/text-lines.js',

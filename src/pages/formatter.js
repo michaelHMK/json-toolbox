@@ -279,7 +279,7 @@ function fillSample() {
       label('navFormat', 'JSON Formatter'),
       label('navMinify', 'JSON Minify'),
       label('navEscape', 'Escape / Unescape'),
-      label('navJsonYaml', 'JSON ↔ YAML'),
+      label('navConvert', 'Format Converter'),
       label('viewTree', 'Tree'),
       label('navCompare', 'JSON Compare'),
     ],

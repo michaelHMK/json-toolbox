@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "Разобрано как JSONC/JSON5 (комментарии удалены, вывод в стандартном JSON)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "Преобразуйте JSON или JSONC/JSON5 в YAML 1.2 с сохранением точности чисел."
   },
@@ -537,13 +525,13 @@
     "message": "Конвертировать"
   },
   "btnToYamlTitle": {
-    "message": "Конвертировать JSON в YAML"
+    "message": "Конвертировать в YAML"
   },
   "btnFromYaml": {
     "message": "Конвертировать"
   },
   "btnFromYamlTitle": {
-    "message": "Конвертировать YAML в JSON"
+    "message": "Конвертировать в JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ Поменять"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "Входной YAML превышает лимит конвертации 10 МиБ."
+  },
+  "titleConvert": {
+    "message": "Конвертер - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Конвертер"
+  },
+  "labelFrom": {
+    "message": "Из"
+  },
+  "labelTo": {
+    "message": "В"
+  },
+  "labelInferTypes": {
+    "message": "Определять типы"
+  },
+  "labelInferTypesTitle": {
+    "message": "Преобразовывать числа, логические значения и null вместо сохранения всех значений как строк"
+  },
+  "btnToProperties": {
+    "message": "Конвертировать"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Конвертировать в Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "Преобразование файлов Java/Spring .properties в структурированный YAML 1.2."
+  },
+  "descPropertiesToJson": {
+    "message": "Преобразование файлов Java/Spring .properties в форматированный JSON."
+  },
+  "descJsonToProperties": {
+    "message": "Развертывание JSON или JSONC/JSON5 в пары ключ-значение .properties."
+  },
+  "descYamlToProperties": {
+    "message": "Развертывание YAML-документов в пары ключ-значение .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "Вставьте .properties или перетащите файл .properties сюда… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Выберите локальный файл .properties или перетащите его в область ввода"
+  },
+  "fileDropPropertiesHint": {
+    "message": "Отпустите, чтобы импортировать файл .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "Поддерживаются только файлы .properties"
+  },
+  "errFileMultipleProperties": {
+    "message": "Можно импортировать только один файл .properties за раз"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Сначала введите содержимое .properties"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Ошибка разбора Properties: "
+  },
+  "errInvalidProperties": {
+    "message": "Некорректный синтаксис .properties."
+  },
+  "errPropertiesConflict": {
+    "message": "Конфликт пути ключа: нельзя смешивать скаляр, объект и массив по одному пути."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "Индекс массива превышает поддерживаемый предел (10 000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Входной Properties превышает лимит конвертации 10 МиБ."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Для вывода в Properties корневой элемент должен быть объектом или массивом."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Преобразовано в Properties · $count$ симв. · $time$ мс",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

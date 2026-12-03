@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "Đã phân tích dưới dạng JSONC/JSON5 (đã xóa chú thích, xuất JSON chuẩn)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "Chuyển đổi JSON hoặc JSONC/JSON5 sang YAML 1.2 mà vẫn giữ độ chính xác số."
   },
@@ -537,13 +525,13 @@
     "message": "Chuyển đổi"
   },
   "btnToYamlTitle": {
-    "message": "Chuyển JSON sang YAML"
+    "message": "Chuyển sang YAML"
   },
   "btnFromYaml": {
     "message": "Chuyển đổi"
   },
   "btnFromYamlTitle": {
-    "message": "Chuyển YAML sang JSON"
+    "message": "Chuyển sang JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ Đổi chiều"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "Dữ liệu YAML vượt quá giới hạn chuyển đổi 10 MiB."
+  },
+  "titleConvert": {
+    "message": "Chuyển đổi định dạng - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Chuyển đổi"
+  },
+  "labelFrom": {
+    "message": "Từ"
+  },
+  "labelTo": {
+    "message": "Sang"
+  },
+  "labelInferTypes": {
+    "message": "Suy luận kiểu"
+  },
+  "labelInferTypesTitle": {
+    "message": "Chuyển số, boolean và null sang kiểu tương ứng thay vì giữ tất cả dưới dạng chuỗi"
+  },
+  "btnToProperties": {
+    "message": "Chuyển đổi"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Chuyển sang Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "Chuyển tệp .properties của Java/Spring thành YAML 1.2 có cấu trúc."
+  },
+  "descPropertiesToJson": {
+    "message": "Chuyển tệp .properties của Java/Spring thành JSON định dạng đẹp."
+  },
+  "descJsonToProperties": {
+    "message": "Làm phẳng JSON hoặc JSONC/JSON5 thành cặp khóa-giá trị .properties."
+  },
+  "descYamlToProperties": {
+    "message": "Làm phẳng tài liệu YAML thành cặp khóa-giá trị .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "Dán .properties hoặc thả tệp .properties vào đây… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Chọn tệp .properties cục bộ hoặc thả vào khung nhập"
+  },
+  "fileDropPropertiesHint": {
+    "message": "Thả để nhập tệp .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "Chỉ hỗ trợ tệp .properties"
+  },
+  "errFileMultipleProperties": {
+    "message": "Chỉ nhập một tệp .properties mỗi lần"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Vui lòng nhập nội dung .properties trước"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Phân tích Properties thất bại: "
+  },
+  "errInvalidProperties": {
+    "message": "Cú pháp .properties không hợp lệ."
+  },
+  "errPropertiesConflict": {
+    "message": "Xung đột đường dẫn khóa: không thể trộn giá trị đơn, đối tượng và mảng trên cùng một đường dẫn."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "Chỉ số mảng vượt quá giới hạn hỗ trợ (10.000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Dữ liệu Properties vượt quá giới hạn chuyển đổi 10 MiB."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Đầu ra Properties yêu cầu cấp cao nhất là đối tượng hoặc mảng."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Đã chuyển sang Properties · $count$ ký tự · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

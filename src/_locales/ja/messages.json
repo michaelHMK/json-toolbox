@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "JSONC/JSON5 として解析しました（コメントを除去し標準 JSON を出力）"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "数値精度を保ったまま JSON / JSONC / JSON5 を YAML 1.2 に変換します。"
   },
@@ -537,13 +525,13 @@
     "message": "変換"
   },
   "btnToYamlTitle": {
-    "message": "JSON を YAML に変換"
+    "message": "YAML に変換"
   },
   "btnFromYaml": {
     "message": "変換"
   },
   "btnFromYamlTitle": {
-    "message": "YAML を JSON に変換"
+    "message": "JSON に変換"
   },
   "btnSwapDirection": {
     "message": "⇄ 方向を切替"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "YAML 入力が 10 MiB の変換上限を超えています。"
+  },
+  "titleConvert": {
+    "message": "形式変換 - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "形式変換"
+  },
+  "labelFrom": {
+    "message": "変換元"
+  },
+  "labelTo": {
+    "message": "変換先"
+  },
+  "labelInferTypes": {
+    "message": "型を推論"
+  },
+  "labelInferTypesTitle": {
+    "message": "数値・真偽値・null を対応する型に変換します（オフの場合はすべて文字列として保持）"
+  },
+  "btnToProperties": {
+    "message": "変換"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Properties に変換"
+  },
+  "descPropertiesToYaml": {
+    "message": "Java / Spring の .properties ファイルを構造化 YAML 1.2 に変換します。"
+  },
+  "descPropertiesToJson": {
+    "message": "Java / Spring の .properties ファイルを整形済み JSON に変換します。"
+  },
+  "descJsonToProperties": {
+    "message": "JSON または JSONC/JSON5 を .properties のキーと値に平坦化します。"
+  },
+  "descYamlToProperties": {
+    "message": "YAML ドキュメントを .properties のキーと値に平坦化します。"
+  },
+  "inputPropertiesPlaceholder": {
+    "message": ".properties を貼り付けるか .properties ファイルをドロップ… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "ローカルの .properties ファイルを選択するか、入力欄にドロップします"
+  },
+  "fileDropPropertiesHint": {
+    "message": "ドロップして .properties ファイルを読み込む"
+  },
+  "errFileTypeProperties": {
+    "message": ".properties ファイルのみ対応しています"
+  },
+  "errFileMultipleProperties": {
+    "message": ".properties ファイルは一度に 1 つだけ読み込めます"
+  },
+  "errNeedPropertiesInput": {
+    "message": "先に .properties の内容を入力してください"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Properties 解析に失敗しました: "
+  },
+  "errInvalidProperties": {
+    "message": ".properties 構文が無効です。"
+  },
+  "errPropertiesConflict": {
+    "message": "キーパスの競合：同じパスにスカラー・オブジェクト・配列を混在できません。"
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "配列インデックスが上限（10,000）を超えています。"
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Properties 入力が 10 MiB の変換上限を超えています。"
+  },
+  "errPropertiesNonContainer": {
+    "message": "Properties 出力には最上位がオブジェクトまたは配列である必要があります。"
+  },
+  "statusPropertiesGenerated": {
+    "message": "Properties に変換 · $count$ 文字 · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

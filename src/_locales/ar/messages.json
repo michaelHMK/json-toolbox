@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "تم التحليل كـ JSONC/JSON5 (أُزيلت التعليقات، المخرج JSON قياسي)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "تحويل JSON أو JSONC/JSON5 إلى YAML 1.2 مع الحفاظ على دقة الأرقام."
   },
@@ -537,13 +525,13 @@
     "message": "تحويل"
   },
   "btnToYamlTitle": {
-    "message": "تحويل JSON إلى YAML"
+    "message": "تحويل إلى YAML"
   },
   "btnFromYaml": {
     "message": "تحويل"
   },
   "btnFromYamlTitle": {
-    "message": "تحويل YAML إلى JSON"
+    "message": "تحويل إلى JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ تبديل الاتجاه"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "يتجاوز إدخال YAML حد التحويل البالغ 10 MiB."
+  },
+  "titleConvert": {
+    "message": "محوّل الصيغ - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "محوّل الصيغ"
+  },
+  "labelFrom": {
+    "message": "من"
+  },
+  "labelTo": {
+    "message": "إلى"
+  },
+  "labelInferTypes": {
+    "message": "استنتاج الأنواع"
+  },
+  "labelInferTypesTitle": {
+    "message": "تحويل الأرقام والقيم المنطقية وnull بدل الإبقاء على جميع القيم كنصوص"
+  },
+  "btnToProperties": {
+    "message": "تحويل"
+  },
+  "btnToPropertiesTitle": {
+    "message": "تحويل إلى Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "تحويل ملفات Java/Spring .properties إلى YAML 1.2 منظم."
+  },
+  "descPropertiesToJson": {
+    "message": "تحويل ملفات Java/Spring .properties إلى JSON منسق."
+  },
+  "descJsonToProperties": {
+    "message": "تسطيح JSON أو JSONC/JSON5 إلى أزواج مفاتيح وقيم .properties."
+  },
+  "descYamlToProperties": {
+    "message": "تسطيح مستندات YAML إلى أزواج مفاتيح وقيم .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "ألصق .properties أو أسقط ملف .properties هنا… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "اختر ملف .properties محليًا أو أسقطه في لوحة الإدخال"
+  },
+  "fileDropPropertiesHint": {
+    "message": "أفلت لاستيراد ملف .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "يتم دعم ملفات .properties فقط"
+  },
+  "errFileMultipleProperties": {
+    "message": "استورد ملف .properties واحدًا فقط في كل مرة"
+  },
+  "errNeedPropertiesInput": {
+    "message": "يرجى إدخال محتوى .properties أولًا"
+  },
+  "errPropertiesParseFailed": {
+    "message": "فشل تحليل Properties: "
+  },
+  "errInvalidProperties": {
+    "message": "بناء جملة .properties غير صالح."
+  },
+  "errPropertiesConflict": {
+    "message": "تعارض في مسار المفتاح: لا يمكن خلط قيمة مفردة وكائن ومصفوفة في المسار نفسه."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "يتجاوز فهرس المصفوفة الحد المدعوم (10,000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "يتجاوز إدخال Properties حد التحويل البالغ 10 MiB."
+  },
+  "errPropertiesNonContainer": {
+    "message": "يتطلب إخراج Properties كائنًا أو مصفوفة في المستوى الأعلى."
+  },
+  "statusPropertiesGenerated": {
+    "message": "تم التحويل إلى Properties · $count$ حرفًا · $time$ مللي ثانية",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

@@ -5,6 +5,7 @@ import { createTaskRunner } from '../shared/worker-client.js';
 import { createSessionGuard } from '../shared/session-guard.js';
 import { createFeedback, createBusyFeedback, taskErrorMessage } from '../shared/feedback.js';
 import { YAML_MAX_INPUT_BYTES } from '../core/yaml-to-json.js';
+import { PROPERTIES_MAX_INPUT_BYTES } from '../core/properties.js';
 import { createFileImport, MAX_FILE_SIZE } from '../shared/file-import.js';
 import { createTextInput, LARGE_INPUT_THRESHOLD } from '../shared/text-input.js';
 import { createVirtualTextView } from '../shared/virtual-text.js';
@@ -23,6 +24,51 @@ const YAML_IMPORT_OPTIONS = {
   maxSize: YAML_MAX_INPUT_BYTES,
   typeErrorKey: 'errFileTypeYaml',
   multipleErrorKey: 'errFileMultipleYaml',
+};
+
+const PROPERTIES_IMPORT_OPTIONS = {
+  extensions: ['.properties'],
+  maxSize: PROPERTIES_MAX_INPUT_BYTES,
+  typeErrorKey: 'errFileTypeProperties',
+  multipleErrorKey: 'errFileMultipleProperties',
+};
+
+const CONVERT_ACTION_BY_PAIR = {
+  'json:yaml': 'toYaml',
+  'yaml:json': 'fromYaml',
+  'properties:yaml': 'propertiesToYaml',
+  'properties:json': 'propertiesToJson',
+  'json:properties': 'jsonToProperties',
+  'yaml:properties': 'yamlToProperties',
+};
+
+const CONVERT_MODES = Object.values(CONVERT_ACTION_BY_PAIR);
+
+const JSON_INPUT_UI = {
+  emptyErrorKey: 'errNeedInput',
+  placeholder: ['inputYamlPlaceholder', 'Paste JSON or drop a .json file here… (Cmd/Ctrl + Enter)'],
+  importTitle: ['btnImportFileTitle', 'Choose a local .json file, or drop one into the input pane'],
+  dropHint: ['fileDropHint', 'Release to import a JSON file'],
+  fileAccept: '.json',
+  importOptions: JSON_IMPORT_OPTIONS,
+};
+
+const YAML_INPUT_UI = {
+  emptyErrorKey: 'errNeedYamlInput',
+  placeholder: ['inputFromYamlPlaceholder', 'Paste YAML or drop a .yaml / .yml file here… (Cmd/Ctrl + Enter)'],
+  importTitle: ['btnImportYamlTitle', 'Choose a local .yaml or .yml file, or drop one into the input pane'],
+  dropHint: ['fileDropYamlHint', 'Release to import a YAML file'],
+  fileAccept: '.yaml,.yml',
+  importOptions: YAML_IMPORT_OPTIONS,
+};
+
+const PROPERTIES_INPUT_UI = {
+  emptyErrorKey: 'errNeedPropertiesInput',
+  placeholder: ['inputPropertiesPlaceholder', 'Paste .properties or drop a .properties file here… (Cmd/Ctrl + Enter)'],
+  importTitle: ['btnImportPropertiesTitle', 'Choose a local .properties file, or drop one into the input pane'],
+  dropHint: ['fileDropPropertiesHint', 'Release to import a .properties file'],
+  fileAccept: '.properties',
+  importOptions: PROPERTIES_IMPORT_OPTIONS,
 };
 
 const MODE_CONFIG = {
@@ -48,6 +94,7 @@ const MODE_CONFIG = {
     dropHint: ['fileDropHint', 'Release to import a JSON file'],
     fileAccept: '.json',
     showIndent: false,
+    showInferTypes: false,
     importOptions: JSON_IMPORT_OPTIONS,
   },
   unescape: {
@@ -64,39 +111,92 @@ const MODE_CONFIG = {
     dropHint: ['fileDropHint', 'Release to import a JSON file'],
     fileAccept: '.json',
     showIndent: false,
+    showInferTypes: false,
     importOptions: JSON_IMPORT_OPTIONS,
   },
   toYaml: {
-    modes: ['toYaml', 'fromYaml'],
+    modes: CONVERT_MODES,
     opposite: 'fromYaml',
-    buttonId: 'mode-to-yaml',
+    fromFormat: 'json',
+    toFormat: 'yaml',
+    buttonId: null,
     needsWhitespaceCheck: true,
-    emptyErrorKey: 'errNeedInput',
+    ...JSON_INPUT_UI,
     desc: ['descYaml', 'Convert JSON or JSONC/JSON5 into clean YAML 1.2 while preserving number precision.'],
     runLabel: ['btnToYaml', 'Convert'],
-    runTitle: ['btnToYamlTitle', 'Convert JSON to YAML'],
-    placeholder: ['inputYamlPlaceholder', 'Paste JSON or drop a .json file here… (Cmd/Ctrl + Enter)'],
-    importTitle: ['btnImportFileTitle', 'Choose a local .json file, or drop one into the input pane'],
-    dropHint: ['fileDropHint', 'Release to import a JSON file'],
-    fileAccept: '.json',
+    runTitle: ['btnToYamlTitle', 'Convert to YAML'],
     showIndent: false,
-    importOptions: JSON_IMPORT_OPTIONS,
+    showInferTypes: false,
   },
   fromYaml: {
-    modes: ['toYaml', 'fromYaml'],
+    modes: CONVERT_MODES,
     opposite: 'toYaml',
-    buttonId: 'mode-from-yaml',
+    fromFormat: 'yaml',
+    toFormat: 'json',
+    buttonId: null,
     needsWhitespaceCheck: true,
-    emptyErrorKey: 'errNeedYamlInput',
+    ...YAML_INPUT_UI,
     desc: ['descFromYaml', 'Convert YAML documents to formatted JSON while preserving number precision.'],
     runLabel: ['btnFromYaml', 'Convert'],
-    runTitle: ['btnFromYamlTitle', 'Convert YAML to JSON'],
-    placeholder: ['inputFromYamlPlaceholder', 'Paste YAML or drop a .yaml / .yml file here… (Cmd/Ctrl + Enter)'],
-    importTitle: ['btnImportYamlTitle', 'Choose a local .yaml or .yml file, or drop one into the input pane'],
-    dropHint: ['fileDropYamlHint', 'Release to import a YAML file'],
-    fileAccept: '.yaml,.yml',
+    runTitle: ['btnFromYamlTitle', 'Convert to JSON'],
     showIndent: true,
-    importOptions: YAML_IMPORT_OPTIONS,
+    showInferTypes: false,
+  },
+  propertiesToYaml: {
+    modes: CONVERT_MODES,
+    opposite: 'yamlToProperties',
+    fromFormat: 'properties',
+    toFormat: 'yaml',
+    buttonId: null,
+    needsWhitespaceCheck: true,
+    ...PROPERTIES_INPUT_UI,
+    desc: ['descPropertiesToYaml', 'Convert Java/Spring .properties files into structured YAML 1.2.'],
+    runLabel: ['btnToYaml', 'Convert'],
+    runTitle: ['btnToYamlTitle', 'Convert to YAML'],
+    showIndent: false,
+    showInferTypes: true,
+  },
+  propertiesToJson: {
+    modes: CONVERT_MODES,
+    opposite: 'jsonToProperties',
+    fromFormat: 'properties',
+    toFormat: 'json',
+    buttonId: null,
+    needsWhitespaceCheck: true,
+    ...PROPERTIES_INPUT_UI,
+    desc: ['descPropertiesToJson', 'Convert Java/Spring .properties files into formatted JSON.'],
+    runLabel: ['btnFromYaml', 'Convert'],
+    runTitle: ['btnFromYamlTitle', 'Convert to JSON'],
+    showIndent: true,
+    showInferTypes: true,
+  },
+  jsonToProperties: {
+    modes: CONVERT_MODES,
+    opposite: 'propertiesToJson',
+    fromFormat: 'json',
+    toFormat: 'properties',
+    buttonId: null,
+    needsWhitespaceCheck: true,
+    ...JSON_INPUT_UI,
+    desc: ['descJsonToProperties', 'Flatten JSON or JSONC/JSON5 into .properties key-value pairs.'],
+    runLabel: ['btnToProperties', 'Convert'],
+    runTitle: ['btnToPropertiesTitle', 'Convert to Properties'],
+    showIndent: false,
+    showInferTypes: false,
+  },
+  yamlToProperties: {
+    modes: CONVERT_MODES,
+    opposite: 'propertiesToYaml',
+    fromFormat: 'yaml',
+    toFormat: 'properties',
+    buttonId: null,
+    needsWhitespaceCheck: true,
+    ...YAML_INPUT_UI,
+    desc: ['descYamlToProperties', 'Flatten YAML documents into .properties key-value pairs.'],
+    runLabel: ['btnToProperties', 'Convert'],
+    runTitle: ['btnToPropertiesTitle', 'Convert to Properties'],
+    showIndent: false,
+    showInferTypes: false,
   },
 };
 
@@ -121,9 +221,14 @@ if (availableModes && typeof location !== 'undefined' && location.search) {
   }
 }
 
-const isYamlPage = Boolean(availableModes?.includes('fromYaml'));
-const indentEl = isYamlPage ? document.getElementById('indent') : null;
-const indentFieldEl = isYamlPage ? document.getElementById('indent-field') : null;
+const isConverterPage = Boolean(availableModes?.includes('fromYaml'));
+const formatFromEl = isConverterPage ? document.getElementById('format-from') : null;
+const formatToEl = isConverterPage ? document.getElementById('format-to') : null;
+const indentEl = isConverterPage ? document.getElementById('indent') : null;
+const indentFieldEl = isConverterPage ? document.getElementById('indent-field') : null;
+const inferTypesEl = isConverterPage ? document.getElementById('infer-types') : null;
+const inferTypesFieldEl = isConverterPage ? document.getElementById('infer-types-field') : null;
+if (inferTypesEl && inferTypesEl.checked === undefined) inferTypesEl.checked = true;
 const descEl = availableModes ? document.getElementById('page-desc') : null;
 const swapDirectionBtn = availableModes ? document.getElementById('btn-swap-direction') : null;
 const modeButtons = new Map();
@@ -206,6 +311,8 @@ function syncModeUi() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   }
+  if (formatFromEl && config.fromFormat) formatFromEl.value = config.fromFormat;
+  if (formatToEl && config.toFormat) formatToEl.value = config.toFormat;
   setI18nText(descEl, config.desc);
   setI18nText(runBtn, config.runLabel);
   setI18nTitle(runBtn, config.runTitle);
@@ -214,6 +321,7 @@ function syncModeUi() {
   setI18nText(dropHintEl, config.dropHint);
   if (fileInputEl) fileInputEl.accept = config.fileAccept;
   if (indentFieldEl) indentFieldEl.hidden = !config.showIndent;
+  if (inferTypesFieldEl) inferTypesFieldEl.hidden = !config.showInferTypes;
   fileImport.configure?.(config.importOptions);
 }
 
@@ -236,6 +344,22 @@ function setMode(nextMode) {
   return true;
 }
 
+function selectFormatPair(changedSide, nextValue) {
+  const current = MODE_CONFIG[action];
+  if (!current?.fromFormat || !current?.toFormat) return;
+  let nextFrom = current.fromFormat;
+  let nextTo = current.toFormat;
+  if (changedSide === 'from') {
+    nextFrom = nextValue;
+    if (nextFrom === nextTo) nextTo = current.fromFormat;
+  } else {
+    nextTo = nextValue;
+    if (nextTo === nextFrom) nextFrom = current.toFormat;
+  }
+  const nextMode = CONVERT_ACTION_BY_PAIR[`${nextFrom}:${nextTo}`];
+  if (nextMode) setMode(nextMode);
+}
+
 function hasRunInput(mode, text) {
   return MODE_CONFIG[mode].needsWhitespaceCheck ? hasNonWhitespace(text) : text.length > 0;
 }
@@ -255,14 +379,17 @@ async function runTransform() {
     text,
     retainSearch: false,
     includeTextIndex: true,
-    ...(currentAction === 'fromYaml' && indentEl ? { indent: indentEl.value || '2' } : {}),
+    ...(config.showIndent && indentEl ? { indent: indentEl.value || '2' } : {}),
+    ...(config.showInferTypes ? { inferTypes: inferTypesEl ? inferTypesEl.checked !== false : true } : {}),
   };
   const res = await runTask(currentAction, payload, { key: 'transform' });
   if (res.cancelled) return;
   if (!guard.isCurrent(version)) return;
   if (!res.ok) {
-    if (currentAction === 'minify' || currentAction === 'toYaml') showParseError(text, res);
-    else if (currentAction === 'fromYaml') showParseError(text, res, 'errYamlParseFailed');
+    if (res.code === 'PROPERTIES_NON_CONTAINER') showError(taskErrorMessage(res));
+    else if (currentAction === 'minify' || config.fromFormat === 'json') showParseError(text, res);
+    else if (config.fromFormat === 'yaml') showParseError(text, res, 'errYamlParseFailed');
+    else if (config.fromFormat === 'properties') showParseError(text, res, 'errPropertiesParseFailed');
     else if (currentAction === 'unescape') showParseError(text, res, 'errUnescapeFailed');
     else showError(taskErrorMessage(res));
     return;
@@ -274,15 +401,19 @@ async function runTransform() {
     let status = t('statusMinified', [outputText.length.toLocaleString(), String(res.duration)]);
     if (res.result.lenient) status += ' · ' + t('statusLenientParsed');
     setStatus(status);
-  } else if (currentAction === 'toYaml') {
+  } else if (config.toFormat === 'yaml') {
     let status = t('statusYamlGenerated', [outputText.length.toLocaleString(), String(res.duration)]);
     if (res.result.lenient) status += ' · ' + t('statusLenientParsed');
     setStatus(status);
-  } else if (currentAction === 'fromYaml') {
+  } else if (config.toFormat === 'json') {
     let status = t('statusJsonFromYaml', [outputText.length.toLocaleString(), String(res.duration)]);
     if (res.result.multiDocument) {
       status += ' · ' + t('statusYamlMultiDoc', [String(res.result.documentCount)]);
     }
+    setStatus(status);
+  } else if (config.toFormat === 'properties') {
+    let status = t('statusPropertiesGenerated', [outputText.length.toLocaleString(), String(res.duration)]);
+    if (res.result.lenient) status += ' · ' + t('statusLenientParsed');
     setStatus(status);
   } else {
     setStatus(t(currentAction === 'escape' ? 'statusEscaped' : 'statusUnescaped', [outputText.length.toLocaleString(), String(res.duration)]));
@@ -314,7 +445,8 @@ function doClear() {
 function fillSample() {
   fileImport.reset();
   const brand = label('appName', 'JSON Toolbox');
-  if (action === 'fromYaml') {
+  const fromFormat = MODE_CONFIG[action]?.fromFormat;
+  if (fromFormat === 'yaml') {
     textInput.setText([
       '# Sample Kubernetes Deployment',
       'apiVersion: apps/v1',
@@ -332,6 +464,20 @@ function fillSample() {
       '        - name: web',
       '          ports:',
       '            - containerPort: 8080',
+    ].join('\n'));
+  } else if (fromFormat === 'properties') {
+    textInput.setText([
+      '# Sample Application Config',
+      `app.name = ${brand}`,
+      'server.port = 8080',
+      'server.ssl.enabled = true',
+      'spring.datasource.url = jdbc:postgresql://localhost:5432/app',
+      'clusters[0].host = 10.0.0.1',
+      'clusters[0].port = 6379',
+      'clusters[1].host = 10.0.0.2',
+      'clusters[1].port = 6379',
+      'labels.country = NO',
+      'labels.code = 0123',
     ].join('\n'));
   } else {
     const sample = JSON.stringify({
@@ -363,11 +509,26 @@ function doSwapDirection() {
   }
 }
 
+function rerunIfActive() {
+  if (!hasOutput) return;
+  const text = textInput.getText();
+  if (!hasRunInput(action, text)) return;
+  if (text.length > LARGE_INPUT_THRESHOLD) {
+    guard.defer(() => { void runTransform(); });
+  } else {
+    void runTransform();
+  }
+}
+
 runBtn.addEventListener('click', runTransform);
 document.getElementById('btn-copy').addEventListener('click', doCopy);
 document.getElementById('btn-clear').addEventListener('click', doClear);
 document.getElementById('btn-sample').addEventListener('click', fillSample);
 swapDirectionBtn?.addEventListener('click', doSwapDirection);
+formatFromEl?.addEventListener('change', () => { selectFormatPair('from', formatFromEl.value); });
+formatToEl?.addEventListener('change', () => { selectFormatPair('to', formatToEl.value); });
+indentEl?.addEventListener('change', rerunIfActive);
+inferTypesEl?.addEventListener('change', rerunIfActive);
 for (const [mode, button] of modeButtons) {
   button.addEventListener('click', () => { setMode(mode); });
 }

@@ -70,6 +70,9 @@ button.primary:hover { background: var(--accent-hover); border-color: var(--acce
 .mode-toggle { padding: 3px; border-radius: 8px; }
 .mode-toggle button { padding: 5px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; }
 .mode-toggle button.active { font-weight: 600; }
+.convert-formats { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.convert-arrow { color: var(--text-dim); font-size: 14px; line-height: 1; user-select: none; }
+[dir="rtl"] .convert-arrow { transform: scaleX(-1); }
 
 #match-info, #diff-info {
   min-width: 44px;

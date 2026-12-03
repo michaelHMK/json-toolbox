@@ -31,8 +31,8 @@ const navItems = [
   {
     id: 'yaml',
     href: 'yaml.html',
-    label: 'navJsonYaml',
-    fallback: 'JSON ↔ YAML',
+    label: 'navConvert',
+    fallback: 'Format Converter',
     shapes: [
       ['path', { d: 'M7 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2M13 7h8M13 12h8M13 17h6M8 12h3' }],
     ],
