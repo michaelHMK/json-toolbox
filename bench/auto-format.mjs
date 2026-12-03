@@ -153,6 +153,50 @@ try {
   const maxBudgetMs = Number(process.env.AUTO_FORMAT_MAX_LONG_TASK_MS || 1000);
   assert.ok(maxLongTaskMs <= maxBudgetMs, `50 MiB auto-format long task ${maxLongTaskMs}ms exceeded budget ${maxBudgetMs}ms`);
 
+  // 7. Switching extension pages while auto-format is enabled must not flicker or animate the sidebar switch.
+  const extBase = bg.url().replace(/\/background\.js$/, '');
+  const navPage = await context.newPage();
+  await navPage.addInitScript(() => {
+    window.__switchTransitions = [];
+    document.addEventListener('transitionrun', (event) => {
+      if (event.target?.closest?.('.sidebar-settings')) {
+        window.__switchTransitions.push({
+          cls: event.target.className,
+          id: event.target.id,
+          prop: event.propertyName,
+        });
+      }
+    }, true);
+    document.addEventListener('DOMContentLoaded', () => {
+      window.__dclAutoFormat = {
+        checked: document.getElementById('auto-format-pages')?.getAttribute('aria-checked'),
+        plainChecked: document.getElementById('auto-format-plain-text')?.getAttribute('aria-checked'),
+        subHidden: document.getElementById('auto-format-sub')?.hidden,
+        themeTop: Math.round(document.getElementById('theme-trigger')?.getBoundingClientRect().top ?? -1),
+      };
+    });
+  });
+  await navPage.goto(`${extBase}/formatter.html`);
+  await navPage.waitForFunction(() => document.getElementById('auto-format-pages')?.getAttribute('aria-checked') === 'true');
+  assert.deepEqual(await navPage.evaluate(() => window.__switchTransitions), [], 'Cold-cache initial load must not animate auto-format switch');
+  for (const href of ['minify.html', 'escape.html', 'yaml.html', 'compare.html']) {
+    await navPage.locator(`a.nav-link[href="${href}"]`).click();
+    await navPage.waitForURL(`**/${href}`);
+    await navPage.waitForFunction(() => document.getElementById('auto-format-pages')?.disabled === false);
+    await navPage.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const state = await navPage.evaluate(() => ({
+      dcl: window.__dclAutoFormat,
+      finalThemeTop: Math.round(document.getElementById('theme-trigger')?.getBoundingClientRect().top ?? -1),
+      transitions: window.__switchTransitions,
+    }));
+    assert.equal(state.dcl.checked, 'true', `${href}: auto-format switch must already be checked before first paint`);
+    assert.equal(state.dcl.plainChecked, 'true', `${href}: plain-text switch must already be checked before first paint`);
+    assert.equal(state.dcl.subHidden, false, `${href}: auto-format sub-options must already be visible before first paint`);
+    assert.equal(state.finalThemeTop, state.dcl.themeTop, `${href}: sidebar bottom must not shift after page load`);
+    assert.deepEqual(state.transitions, [], `${href}: switching pages must not trigger switch transitions`);
+  }
+  await navPage.close();
+
   console.log(JSON.stringify({
     ok: true,
     large50MiBMs: largeMs,

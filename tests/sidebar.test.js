@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { initAutoFormatSettings, AUTO_FORMAT_ORIGINS, PLAIN_TEXT_STORAGE_KEY } from '../src/shared/auto-format-settings.js';
+import {
+  initAutoFormatSettings,
+  AUTO_FORMAT_ORIGINS,
+  PLAIN_TEXT_STORAGE_KEY,
+  AUTO_FORMAT_CACHE_KEY,
+} from '../src/shared/auto-format-settings.js';
 import { Element } from './helpers/page-dom.js';
 
 const source = readFileSync(new URL('../src/shared/sidebar.js', import.meta.url), 'utf8');
@@ -328,7 +333,18 @@ test('extension i18n messages update toggle label, aria-label and title on state
   assert.equal(page.autoFormatTitle, messages.autoFormatPagesTitle);
 });
 
-function setupSettings({ granted = [], requestResult = true, plainText = false, fileAllowed = true } = {}) {
+function setupSettings({
+  granted = [],
+  requestResult = true,
+  plainText = false,
+  fileAllowed = true,
+  withPermissions = true,
+  storageValues = null,
+  storageBlocked = '',
+  deferPermissions = false,
+} = {}) {
+  const settingsSection = new Element('div');
+  settingsSection.className = 'sidebar-settings';
   const autoToggle = new Element('button');
   const plainToggle = new Element('button');
   const subEl = new Element('div');
@@ -337,6 +353,22 @@ function setupSettings({ granted = [], requestResult = true, plainText = false, 
   plainToggle.setAttribute('aria-checked', 'false');
   subEl.hidden = true;
   fileHintEl.hidden = true;
+  settingsSection.append(autoToggle, subEl);
+  subEl.append(plainToggle, fileHintEl);
+
+  const syncingSnapshots = [];
+  const origSetAttr = autoToggle.setAttribute.bind(autoToggle);
+  autoToggle.setAttribute = (name, value) => {
+    if (name === 'aria-checked') syncingSnapshots.push(settingsSection.dataset.syncing ?? null);
+    origSetAttr(name, value);
+  };
+  let flushes = 0;
+  Object.defineProperty(settingsSection, 'offsetWidth', {
+    get() {
+      flushes += 1;
+      return 200;
+    },
+  });
 
   const elements = {
     'auto-format-pages': autoToggle,
@@ -349,14 +381,45 @@ function setupSettings({ granted = [], requestResult = true, plainText = false, 
   const unregistered = [];
   const runtimeMessages = [];
   const listeners = { permAdded: [], permRemoved: [], storageChanged: [] };
+  const pendingPermissions = [];
+  let deferring = deferPermissions;
 
   const prevDoc = globalThis.document;
   const prevChrome = globalThis.chrome;
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   globalThis.document = { getElementById: (id) => elements[id] || null };
-  globalThis.chrome = {
+  if (storageValues || storageBlocked) {
+    const map = storageValues || new Map();
+    const localStorage = {
+      getItem(name) {
+        if (storageBlocked === 'read') throw new Error('Storage read blocked');
+        return map.has(name) ? map.get(name) : null;
+      },
+      setItem(name, value) {
+        if (storageBlocked === 'write') throw new Error('Storage write blocked');
+        map.set(name, String(value));
+      },
+      removeItem(name) {
+        if (storageBlocked === 'write') throw new Error('Storage remove blocked');
+        map.delete(name);
+      },
+    };
+    globalThis.window = {
+      get localStorage() {
+        if (storageBlocked === 'access') throw new Error('Storage unavailable');
+        return localStorage;
+      },
+    };
+  }
+  globalThis.chrome = withPermissions ? {
     permissions: {
-      async getAll() {
-        return { origins: [...grantedOrigins] };
+      getAll() {
+        if (deferring) {
+          return new Promise((resolve) => {
+            pendingPermissions.push(() => resolve({ origins: [...grantedOrigins] }));
+          });
+        }
+        return Promise.resolve({ origins: [...grantedOrigins] });
       },
       async contains({ origins }) {
         return origins.every((o) => grantedOrigins.has(o));
@@ -394,22 +457,31 @@ function setupSettings({ granted = [], requestResult = true, plainText = false, 
     extension: {
       isAllowedFileSchemeAccess(cb) { cb(fileAllowed); },
     },
-  };
+  } : undefined;
 
   const controller = initAutoFormatSettings();
   return {
+    settingsSection,
     autoToggle,
     plainToggle,
     subEl,
     fileHintEl,
     unregistered,
     runtimeMessages,
+    syncingSnapshots,
+    get flushes() { return flushes; },
+    flushPermissions() {
+      deferring = false;
+      while (pendingPermissions.length) pendingPermissions.shift()();
+    },
     getGranted: () => [...grantedOrigins],
     listeners,
     controller,
     restore() {
       globalThis.document = prevDoc;
       globalThis.chrome = prevChrome;
+      if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
+      else delete globalThis.window;
     },
   };
 }
@@ -474,5 +546,151 @@ test('auto-format settings reflect permissions, handle denied requests and parti
     assert.deepEqual(partial.unregistered, ['json-toolbox-auto-format']);
   } finally {
     partial.restore();
+  }
+});
+
+test('auto-format switch hydrates synchronously from cache across page loads without flicker', async () => {
+  const storageValues = new Map();
+
+  // Default disabled state must not write cache.
+  const first = setupSettings({ granted: false, fileAllowed: false, storageValues });
+  try {
+    await new Promise(setImmediate);
+    assert.equal(storageValues.has(AUTO_FORMAT_CACHE_KEY), false);
+
+    // Turning on auto-format and text/plain persists UI cache for subsequent pages.
+    first.autoToggle.click();
+    await new Promise(setImmediate);
+    first.plainToggle.click();
+    await new Promise(setImmediate);
+    assert.deepEqual(JSON.parse(storageValues.get(AUTO_FORMAT_CACHE_KEY)), {
+      enabled: true,
+      plainText: true,
+      fileHint: true,
+    });
+    // User clicks must keep CSS switch transitions active (never mark container syncing).
+    assert.ok(first.syncingSnapshots.every((value) => value === null));
+  } finally {
+    first.restore();
+  }
+
+  // Navigating to another page renders cached ON state synchronously before async Chrome APIs resolve.
+  const next = setupSettings({
+    granted: ['http://*/*', 'https://*/*'],
+    plainText: true,
+    fileAllowed: false,
+    storageValues,
+    deferPermissions: true,
+  });
+  try {
+    assert.equal(next.autoToggle.getAttribute('aria-checked'), 'true');
+    assert.equal(next.plainToggle.getAttribute('aria-checked'), 'true');
+    assert.equal(next.subEl.hidden, false);
+    assert.equal(next.fileHintEl.hidden, false);
+    assert.equal(next.flushes, 0);
+
+    // Resolving authoritative permissions with identical state performs no redundant DOM mutation or reflow.
+    const mutationsBefore = next.syncingSnapshots.length;
+    next.flushPermissions();
+    await new Promise(setImmediate);
+    assert.equal(next.syncingSnapshots.length, mutationsBefore);
+    assert.equal(next.flushes, 0);
+    assert.equal(next.autoToggle.disabled, false);
+
+    // Disabling clears cache once plainText is also off so subsequent pages start OFF cleanly.
+    next.plainToggle.click();
+    await new Promise(setImmediate);
+    next.autoToggle.click();
+    await new Promise(setImmediate);
+    assert.equal(storageValues.has(AUTO_FORMAT_CACHE_KEY), false);
+  } finally {
+    next.restore();
+  }
+
+  // Non-extension preview pages without chrome.permissions ignore any cached value.
+  storageValues.set(AUTO_FORMAT_CACHE_KEY, JSON.stringify({ enabled: true, plainText: true, fileHint: true }));
+  const preview = setupSettings({ withPermissions: false, storageValues });
+  try {
+    assert.equal(preview.autoToggle.getAttribute('aria-checked'), 'false');
+    assert.equal(preview.subEl.hidden, true);
+    assert.equal(preview.fileHintEl.hidden, true);
+  } finally {
+    preview.restore();
+  }
+});
+
+test('cold, stale, corrupt or blocked cache reconciles initial state without playing switch transitions', async () => {
+  // Cold cache (permissions already granted, no localStorage entry yet).
+  const coldStorage = new Map();
+  const cold = setupSettings({
+    granted: ['http://*/*', 'https://*/*'],
+    plainText: true,
+    fileAllowed: false,
+    storageValues: coldStorage,
+    deferPermissions: true,
+  });
+  try {
+    assert.equal(cold.autoToggle.getAttribute('aria-checked'), 'false');
+    cold.flushPermissions();
+    await new Promise(setImmediate);
+    assert.equal(cold.autoToggle.getAttribute('aria-checked'), 'true');
+    assert.equal(cold.plainToggle.getAttribute('aria-checked'), 'true');
+    assert.equal(cold.subEl.hidden, false);
+    assert.equal(cold.fileHintEl.hidden, false);
+    assert.deepEqual(cold.syncingSnapshots, ['true']);
+    assert.equal(cold.flushes, 1);
+    assert.equal(cold.settingsSection.dataset.syncing, undefined);
+    assert.deepEqual(JSON.parse(coldStorage.get(AUTO_FORMAT_CACHE_KEY)), {
+      enabled: true,
+      plainText: true,
+      fileHint: true,
+    });
+  } finally {
+    cold.restore();
+  }
+
+  // Stale cache (permissions revoked externally in chrome://extensions).
+  const staleStorage = new Map([[
+    AUTO_FORMAT_CACHE_KEY,
+    JSON.stringify({ enabled: true, plainText: true, fileHint: true }),
+  ]]);
+  const stale = setupSettings({
+    granted: false,
+    plainText: false,
+    storageValues: staleStorage,
+    deferPermissions: true,
+  });
+  try {
+    assert.equal(stale.autoToggle.getAttribute('aria-checked'), 'true');
+    stale.syncingSnapshots.length = 0;
+    stale.flushPermissions();
+    await new Promise(setImmediate);
+    assert.equal(stale.autoToggle.getAttribute('aria-checked'), 'false');
+    assert.equal(stale.subEl.hidden, true);
+    assert.equal(stale.fileHintEl.hidden, true);
+    assert.deepEqual(stale.syncingSnapshots, ['true']);
+    assert.equal(stale.flushes, 1);
+    assert.equal(stale.settingsSection.dataset.syncing, undefined);
+    assert.equal(staleStorage.has(AUTO_FORMAT_CACHE_KEY), false);
+  } finally {
+    stale.restore();
+  }
+
+  // Corrupt or blocked localStorage must never prevent hydration or toggling.
+  for (const options of [
+    { storageValues: new Map([[AUTO_FORMAT_CACHE_KEY, '{invalid']]) },
+    { storageBlocked: 'access' },
+    { storageBlocked: 'read' },
+    { storageBlocked: 'write' },
+  ]) {
+    const resilient = setupSettings({ granted: ['https://*/*'], fileAllowed: false, ...options });
+    try {
+      await new Promise(setImmediate);
+      assert.equal(resilient.autoToggle.getAttribute('aria-checked'), 'true');
+      assert.equal(resilient.subEl.hidden, false);
+      assert.equal(resilient.settingsSection.dataset.syncing, undefined);
+    } finally {
+      resilient.restore();
+    }
   }
 });

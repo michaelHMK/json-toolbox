@@ -2,10 +2,64 @@ const WEB_ORIGINS = ['http://*/*', 'https://*/*'];
 const FILE_ORIGIN = 'file:///*';
 export const AUTO_FORMAT_ORIGINS = [...WEB_ORIGINS, FILE_ORIGIN];
 export const PLAIN_TEXT_STORAGE_KEY = 'formatPlainText';
+export const AUTO_FORMAT_CACHE_KEY = 'json-toolbox.auto-format';
 const AUTO_FORMAT_SCRIPT_ID = 'json-toolbox-auto-format';
 
+function hasPermissionsApi() {
+  return typeof chrome !== 'undefined' && Boolean(chrome.permissions);
+}
+
+function getStorage() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCachedState() {
+  try {
+    const raw = getStorage()?.getItem(AUTO_FORMAT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const enabled = Boolean(parsed.enabled);
+    return {
+      enabled,
+      plainText: Boolean(parsed.plainText),
+      fileHint: enabled && Boolean(parsed.fileHint),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function syncCachedState(state) {
+  const storage = getStorage();
+  if (!storage) return;
+  const normalized = {
+    enabled: Boolean(state.enabled),
+    plainText: Boolean(state.plainText),
+    fileHint: Boolean(state.enabled && state.fileHint),
+  };
+  try {
+    if (!normalized.enabled && !normalized.plainText && !normalized.fileHint) {
+      if (storage.getItem(AUTO_FORMAT_CACHE_KEY) !== null) {
+        storage.removeItem(AUTO_FORMAT_CACHE_KEY);
+      }
+      return;
+    }
+    const serialized = JSON.stringify(normalized);
+    if (storage.getItem(AUTO_FORMAT_CACHE_KEY) !== serialized) {
+      storage.setItem(AUTO_FORMAT_CACHE_KEY, serialized);
+    }
+  } catch {
+    // Restricted storage must not break auto-format settings.
+  }
+}
+
 async function getGrantedOrigins() {
-  if (typeof chrome === 'undefined' || !chrome.permissions) return [];
+  if (!hasPermissionsApi()) return [];
   if (typeof chrome.permissions.getAll === 'function') {
     const all = await chrome.permissions.getAll();
     const granted = new Set(all?.origins || []);
@@ -53,42 +107,67 @@ export function initAutoFormatSettings() {
   let enabled = false;
   let plainText = false;
   let fileAllowed = false;
+  let fileHint = false;
   let busy = false;
+  let refreshVersion = 0;
 
-  function render() {
-    autoToggle.setAttribute('aria-checked', String(enabled));
-    plainToggle.setAttribute('aria-checked', String(plainText));
-    subEl.hidden = !enabled;
+  function render({ suppressTransition = false } = {}) {
+    const nextAuto = String(enabled);
+    const nextPlain = String(plainText);
+    const nextSubHidden = !enabled;
+    const nextFileHintHidden = !fileHint;
+    const changed = autoToggle.getAttribute('aria-checked') !== nextAuto
+      || plainToggle.getAttribute('aria-checked') !== nextPlain
+      || subEl.hidden !== nextSubHidden
+      || (fileHintEl ? fileHintEl.hidden !== nextFileHintHidden : false);
+    if (!changed) return;
+
+    const container = suppressTransition ? autoToggle.closest?.('.sidebar-settings') : null;
+    if (container?.dataset) container.dataset.syncing = 'true';
+    autoToggle.setAttribute('aria-checked', nextAuto);
+    plainToggle.setAttribute('aria-checked', nextPlain);
+    subEl.hidden = nextSubHidden;
+    if (fileHintEl) fileHintEl.hidden = nextFileHintHidden;
+    if (container?.dataset) {
+      void container.offsetWidth;
+      delete container.dataset.syncing;
+    }
   }
 
-  async function refresh() {
-    let granted = [];
+  async function refresh({ suppressTransition = false } = {}) {
+    const version = ++refreshVersion;
     try {
-      granted = await getGrantedOrigins();
+      if (!hasPermissionsApi()) {
+        if (version !== refreshVersion) return;
+        enabled = false;
+        plainText = false;
+        fileAllowed = false;
+        fileHint = false;
+        render({ suppressTransition });
+        return;
+      }
+      const [granted, nextPlainText, nextFileAllowed] = await Promise.all([
+        getGrantedOrigins().catch(() => []),
+        Promise.resolve()
+          .then(() => chrome.storage?.local?.get?.(PLAIN_TEXT_STORAGE_KEY))
+          .then((stored) => Boolean(stored?.[PLAIN_TEXT_STORAGE_KEY]))
+          .catch(() => false),
+        checkFileSchemeAccess(),
+      ]);
+      if (version !== refreshVersion) return;
       enabled = granted.length > 0;
-    } catch {
-      enabled = false;
+      plainText = nextPlainText;
+      fileAllowed = nextFileAllowed;
+      fileHint = enabled && !(fileAllowed && granted.includes(FILE_ORIGIN));
+      syncCachedState({ enabled, plainText, fileHint });
+      render({ suppressTransition });
+    } finally {
+      if (version === refreshVersion) autoToggle.disabled = false;
     }
-    if (typeof chrome === 'undefined' || !chrome.permissions) {
-      enabled = false;
-      plainText = false;
-      if (fileHintEl) fileHintEl.hidden = true;
-      render();
-      return;
-    }
-    try {
-      const stored = await chrome.storage?.local?.get?.(PLAIN_TEXT_STORAGE_KEY);
-      plainText = Boolean(stored?.[PLAIN_TEXT_STORAGE_KEY]);
-    } catch {
-      plainText = false;
-    }
-    fileAllowed = await checkFileSchemeAccess();
-    if (fileHintEl) fileHintEl.hidden = !enabled || (fileAllowed && granted.includes(FILE_ORIGIN));
-    render();
   }
 
   autoToggle.addEventListener('click', () => {
-    if (busy || typeof chrome === 'undefined' || !chrome.permissions) return;
+    if (busy || !hasPermissionsApi()) return;
     busy = true;
     const turningOn = !enabled;
     Promise.resolve((async () => {
@@ -97,11 +176,20 @@ export function initAutoFormatSettings() {
         const origins = fileAllowed ? AUTO_FORMAT_ORIGINS : WEB_ORIGINS;
         const result = await chrome.permissions.request({ origins });
         enabled = Boolean(result);
-        if (enabled) await notifyBackgroundSync();
+        if (enabled) {
+          fileHint = !(fileAllowed && origins.includes(FILE_ORIGIN));
+          syncCachedState({ enabled, plainText, fileHint });
+          await notifyBackgroundSync();
+        }
       } else {
         const granted = await getGrantedOrigins();
         const origins = granted.length ? granted : AUTO_FORMAT_ORIGINS;
         const result = await chrome.permissions.remove({ origins });
+        if (result) {
+          enabled = false;
+          fileHint = false;
+          syncCachedState({ enabled, plainText, fileHint });
+        }
         if (result && chrome.scripting?.unregisterContentScripts) {
           try {
             await chrome.scripting.unregisterContentScripts({ ids: [AUTO_FORMAT_SCRIPT_ID] });
@@ -122,6 +210,7 @@ export function initAutoFormatSettings() {
 
   plainToggle.addEventListener('click', async () => {
     plainText = !plainText;
+    syncCachedState({ enabled, plainText, fileHint });
     render();
     try {
       await chrome.storage?.local?.set?.({ [PLAIN_TEXT_STORAGE_KEY]: plainText });
@@ -136,12 +225,24 @@ export function initAutoFormatSettings() {
     chrome.storage?.onChanged?.addListener((changes, area) => {
       if (area === 'local' && Object.hasOwn(changes, PLAIN_TEXT_STORAGE_KEY)) {
         plainText = Boolean(changes[PLAIN_TEXT_STORAGE_KEY].newValue);
+        syncCachedState({ enabled, plainText, fileHint });
         render();
       }
     });
   }
 
-  autoToggle.disabled = true;
-  void refresh().finally(() => { autoToggle.disabled = false; });
+  if (hasPermissionsApi()) {
+    const cached = readCachedState();
+    if (cached) {
+      enabled = cached.enabled;
+      plainText = cached.plainText;
+      fileHint = cached.fileHint;
+      render();
+    }
+    autoToggle.disabled = true;
+    void refresh({ suppressTransition: true });
+  } else {
+    render();
+  }
   return { refresh };
 }

@@ -240,6 +240,12 @@
   font-size: 11px;
   line-height: 1.35;
 }
+.sidebar-settings[data-syncing="true"] .setting-toggle,
+.sidebar-settings[data-syncing="true"] .switch-track,
+.sidebar-settings[data-syncing="true"] .switch-thumb,
+.sidebar-settings[data-syncing="true"] .settings-trigger {
+  transition: none !important;
+}
 
 .sidebar-footer {
   position: relative;
