@@ -2,6 +2,7 @@ import { formatJson, parseJsonPreservingNumberLiterals, collectNumberLiterals } 
 import { convertLenientJson } from '../core/lenient-json.js';
 import { emitYaml } from '../core/yaml-emit.js';
 import { yamlToJson } from '../core/yaml-to-json.js';
+import { emitProperties, propertiesToJson, propertiesToYaml } from '../core/properties.js';
 import { escapeJsonString, unescapeJsonString } from '../core/escape.js';
 import { searchData } from '../core/search.js';
 import { diffData } from '../core/structural-diff.js';
@@ -213,6 +214,43 @@ export function createTaskHandler() {
         retainSearch(undefined, null, null, false);
         document = null;
         return yamlToJson(text, { indent });
+      }
+      case 'propertiesToYaml': {
+        retainSearch(undefined, null, null, false);
+        document = null;
+        return propertiesToYaml(text, { inferTypes: options.inferTypes !== false });
+      }
+      case 'propertiesToJson': {
+        retainSearch(undefined, null, null, false);
+        document = null;
+        return propertiesToJson(text, { indent, inferTypes: options.inferTypes !== false });
+      }
+      case 'jsonToProperties': {
+        const { data, numberLiterals, lenient } = parseWithLenientFallback(
+          text,
+          options.strict === true,
+          (candidate, usedLenient) => ({
+            ...parseJsonPreservingNumberLiterals(candidate),
+            lenient: usedLenient,
+          }),
+        );
+        retainSearch(undefined, null, null, false);
+        document = null;
+        return { text: emitProperties(data, { numberLiterals }), lenient };
+      }
+      case 'yamlToProperties': {
+        retainSearch(undefined, null, null, false);
+        document = null;
+        const converted = yamlToJson(text, { indent: null });
+        if (converted.documentCount === 0) {
+          return { text: '', multiDocument: false, documentCount: 0 };
+        }
+        const { data, numberLiterals } = parseJsonPreservingNumberLiterals(converted.text);
+        return {
+          text: emitProperties(data, { numberLiterals }),
+          multiDocument: converted.multiDocument,
+          documentCount: converted.documentCount,
+        };
       }
       case 'search':
         if (lastData === undefined) throw taskError('SEARCH_NOT_READY', 'Parse JSON before searching');

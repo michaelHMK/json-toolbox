@@ -6376,6 +6376,7 @@ var DocView = class {
     this.impreciseAnchor = null;
     this.impreciseHead = null;
     this.forceSelection = false;
+    this.lastPinnedHeight = "";
     this.lastUpdate = Date.now();
     this.updateDeco();
     this.tile = new DocTile(view, view.contentDOM);
@@ -6421,6 +6422,7 @@ var DocView = class {
     if (composition && !changedRanges.some((r) => r.fromA <= composition.range.fromA && r.toA >= composition.range.toA))
       changedRanges = composition.range.addToSet(changedRanges.slice());
     if (this.tile.flags & 2 && changedRanges.length == 0) {
+      this.syncPinnedHeight();
       return false;
     } else {
       this.updateInner(changedRanges, composition);
@@ -6429,11 +6431,26 @@ var DocView = class {
       return true;
     }
   }
+  pinnedHeight() {
+    if (this.view.viewport.from > 0 || this.view.viewport.to < this.view.state.doc.length)
+      return Math.round(this.view.viewState.contentHeight / this.view.scaleY) + "px";
+    return "";
+  }
+  syncPinnedHeight() {
+    let height = this.pinnedHeight();
+    if (this.lastPinnedHeight != height) {
+      this.lastPinnedHeight = height;
+      this.view.observer.ignore(() => {
+        this.tile.dom.style.height = height;
+      });
+    }
+  }
   // Used by update and the constructor do perform the actual DOM
   // update
   updateInner(changes, composition) {
     this.view.viewState.mustMeasureContent = true;
     let { observer } = this.view;
+    let pinnedHeight = this.pinnedHeight();
     observer.ignore(() => {
       if (composition || changes.length) {
         let oldTile = this.tile;
@@ -6447,13 +6464,23 @@ var DocView = class {
         this.tile = builder.run(changes, composition);
         destroyDropped(oldTile, builder.cache.reused);
       }
-      this.tile.dom.style.height = this.view.viewState.contentHeight / this.view.scaleY + "px";
+      if (pinnedHeight) {
+        if (this.lastPinnedHeight != pinnedHeight) {
+          this.lastPinnedHeight = pinnedHeight;
+          this.tile.dom.style.height = pinnedHeight;
+        }
+      } else {
+        this.tile.dom.style.height = this.view.viewState.contentHeight / this.view.scaleY + "px";
+      }
       this.tile.dom.style.flexBasis = this.minWidth ? this.minWidth + "px" : "";
       let track = browser.chrome || browser.ios ? { node: observer.selectionRange.focusNode, written: false } : void 0;
       this.tile.sync(track);
       if (track && (track.written || observer.selectionRange.focusNode != track.node || !this.tile.dom.contains(track.node)))
         this.forceSelection = true;
-      this.tile.dom.style.height = "";
+      if (!pinnedHeight) {
+        this.lastPinnedHeight = "";
+        this.tile.dom.style.height = "";
+      }
     });
     let gaps = [];
     if (this.view.viewport.from || this.view.viewport.to < this.view.state.doc.length) {
@@ -9451,7 +9478,7 @@ var ViewState = class {
     this.stateDeco = staticDeco(this.state);
     let contentChanges = update.changedRanges;
     let heightChanges = ChangedRange.extendWithRanges(contentChanges, heightRelevantDecoChanges(prevDeco, this.stateDeco, update ? update.changes : ChangeSet.empty(this.state.doc.length)));
-    let prevHeight = this.heightMap.height;
+    let prevHeight = this.heightMap.height, prevDocHeight = this.docHeight;
     let scrollAnchor = this.scrolledToBottom ? null : this.scrollAnchorAt(this.scrollOffset);
     clearHeightChangeFlag();
     this.heightMap = this.heightMap.applyChanges(this.stateDeco, update.startState.doc, this.heightOracle.setDoc(this.state.doc), heightChanges);
@@ -9462,7 +9489,7 @@ var ViewState = class {
       this.scrollAnchorHeight = scrollAnchor.top;
     } else {
       this.scrollAnchorPos = -1;
-      this.scrollAnchorHeight = prevHeight;
+      this.scrollAnchorHeight = prevDocHeight;
     }
     let viewport = heightChanges.length ? this.mapViewport(this.viewport, update.changes) : this.viewport;
     if (scrollTarget && (scrollTarget.range.head < viewport.from || scrollTarget.range.head > viewport.to) || !this.viewportIsAppropriate(viewport))
@@ -9566,10 +9593,10 @@ var ViewState = class {
       if (heightChangeFlag)
         result |= 2;
     }
+    if (result & 2)
+      result |= this.updateScaler();
     let viewportChange = !this.viewportIsAppropriate(this.viewport, bias) || this.scrollTarget && (this.scrollTarget.range.head < this.viewport.from || this.scrollTarget.range.head > this.viewport.to);
     if (viewportChange) {
-      if (result & 2)
-        result |= this.updateScaler();
       this.viewport = this.getViewport(bias, this.scrollTarget);
       result |= this.updateForViewport();
     }
@@ -9593,8 +9620,36 @@ var ViewState = class {
   getViewport(bias, scrollTarget) {
     let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1e3 / 2));
     let map = this.heightMap, oracle = this.heightOracle;
-    let { visibleTop, visibleBottom } = this;
-    let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1e3, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1e3, QueryType.ByHeight, oracle, 0, 0).to);
+    let vpFromHeight, vpToHeight;
+    if (this.scaler.scale < 1) {
+      let pv = this.pixelViewport;
+      let viewHeight = Math.max(0, pv.bottom - pv.top);
+      let topInVP = this.scaler.viewports.some((vp) => pv.top >= vp.domTop && pv.top <= vp.domBottom);
+      let botInVP = !topInVP && this.scaler.viewports.some((vp) => pv.bottom >= vp.domTop && pv.bottom <= vp.domBottom);
+      if (topInVP) {
+        let top2 = this.scaler.fromDOM(pv.top);
+        vpFromHeight = top2 - marginTop * 1e3;
+        vpToHeight = top2 + viewHeight + (1 - marginTop) * 1e3;
+      } else if (botInVP) {
+        let bottom = this.scaler.fromDOM(pv.bottom);
+        vpFromHeight = Math.max(0, bottom - viewHeight) - marginTop * 1e3;
+        vpToHeight = bottom + (1 - marginTop) * 1e3;
+      } else {
+        let mTop = Math.max(0.25, Math.min(0.75, marginTop)) * 1e3;
+        let mBot = 1e3 - mTop;
+        let domTop = Math.max(0, Math.min(7e6, pv.top - mTop));
+        let domBottom = Math.max(domTop, Math.min(7e6, pv.bottom + mBot));
+        let targetHeight = domBottom - domTop;
+        let scale = map.height > targetHeight ? (7e6 - targetHeight) / (map.height - targetHeight) : 1;
+        vpFromHeight = scale > 0 ? domTop / scale : 0;
+        vpToHeight = vpFromHeight + targetHeight;
+      }
+    } else {
+      let { visibleTop, visibleBottom } = this;
+      vpFromHeight = visibleTop - marginTop * 1e3;
+      vpToHeight = visibleBottom + (1 - marginTop) * 1e3;
+    }
+    let viewport = new Viewport(map.lineAt(vpFromHeight, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(vpToHeight, QueryType.ByHeight, oracle, 0, 0).to);
     if (scrollTarget) {
       let { head } = scrollTarget.range;
       if (head < viewport.from || head > viewport.to) {
@@ -11263,19 +11318,23 @@ var EditorView = class _EditorView {
     let updated = null;
     let scroll = this.viewState.scrollParent, scrollOffset = this.viewState.getScrollOffset();
     let { scrollAnchorPos, scrollAnchorHeight } = this.viewState;
+    let anchorInViewport = true;
     if (Math.abs(scrollOffset - this.viewState.scrollOffset) > 1)
       scrollAnchorHeight = -1;
     this.viewState.scrollAnchorHeight = -1;
     try {
       for (let i2 = 0; ; i2++) {
+        let prevScaler = this.viewState.scaler;
         if (scrollAnchorHeight < 0) {
           if (isScrolledToBottom(scroll || this.win)) {
             scrollAnchorPos = -1;
-            scrollAnchorHeight = this.viewState.heightMap.height;
+            scrollAnchorHeight = this.viewState.docHeight;
+            anchorInViewport = true;
           } else {
             let block = this.viewState.scrollAnchorAt(scrollOffset);
             scrollAnchorPos = block.from;
             scrollAnchorHeight = block.top;
+            anchorInViewport = this.viewState.scaler.scale == 1 || block.from >= this.viewState.viewport.from && block.to <= this.viewState.viewport.to;
           }
         }
         this.updateState = 1;
@@ -11324,15 +11383,16 @@ var EditorView = class _EditorView {
           }
         if (redrawn)
           this.docView.updateSelection(true);
-        if (!update.viewportChanged && this.measureRequests.length == 0) {
+        let scalerShifted = update.viewportChanged && anchorInViewport && scrollAnchorPos >= 0 && !this.viewState.scrollTarget && this.viewState.scaler.scale < 1 && !prevScaler.eq(this.viewState.scaler);
+        if (!update.viewportChanged && this.measureRequests.length == 0 || scalerShifted) {
           if (this.viewState.editorHeight) {
-            if (this.viewState.scrollTarget) {
+            if (!scalerShifted && this.viewState.scrollTarget) {
               this.docView.scrollIntoView(this.viewState.scrollTarget);
               this.viewState.scrollTarget = null;
               scrollAnchorHeight = -1;
               continue;
-            } else {
-              let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.heightMap.height : this.viewState.lineBlockAt(scrollAnchorPos).top;
+            } else if (anchorInViewport) {
+              let newAnchorHeight = scrollAnchorPos < 0 ? this.viewState.docHeight : this.viewState.lineBlockAt(scrollAnchorPos).top;
               let diff = (newAnchorHeight - scrollAnchorHeight) / this.scaleY;
               if ((diff > 1 || diff < -1) && !(browser.ios && this.inputState.lastIOSMomentumScroll > Date.now() - 100) && (scroll == this.scrollDOM || this.hasFocus || Math.max(this.inputState.lastWheelEvent, this.inputState.lastTouchTime) > Date.now() - 100)) {
                 scrollOffset = scrollOffset + diff;
@@ -11345,7 +11405,8 @@ var EditorView = class _EditorView {
               }
             }
           }
-          break;
+          if (!scalerShifted)
+            break;
         }
       }
     } finally {

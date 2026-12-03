@@ -40,22 +40,27 @@ try {
 
   const input = '{ "units": 7 }';
   const escaped = JSON.stringify(input).slice(1, -1);
-  for (const [tool, modeButton, source, output] of [
+  for (const [tool, setupMode, source, output] of [
     ['formatter', null, input, JSON.stringify(JSON.parse(input), null, 2)],
     ['minify', null, input, '{"units":7}'],
     ['escape', null, input, escaped],
-    ['escape', '#mode-unescape', escaped, input],
+    ['escape', async () => page.locator('#mode-unescape').click(), escaped, input],
     ['yaml', null, input, 'units: 7\n'],
-    ['yaml', '#mode-from-yaml', 'units: 7\n', '{\n  "units": 7\n}'],
+    ['yaml', async () => page.locator('#format-from').selectOption('yaml'), 'units: 7\n', '{\n  "units": 7\n}'],
+    ['yaml', async () => page.locator('#format-from').selectOption('properties'), 'server.port = 8080\n', 'server:\n  port: 8080\n'],
+    ['yaml', async () => {
+      await page.locator('#format-from').selectOption('properties');
+      await page.locator('#format-to').selectOption('json');
+    }, 'server.port = 8080\n', '{\n  "server": {\n    "port": 8080\n  }\n}'],
   ]) {
     await page.goto(base + tool + '.html');
-    if (modeButton) await page.locator(modeButton).click();
+    if (setupMode) await setupMode();
     await page.locator('#input').fill(source);
     await page.locator(tool === 'formatter' ? '#btn-format' : '#btn-run').click();
     await page.waitForFunction((expected) => document.querySelector('#output-text').textContent === expected, output);
   }
   await page.locator('#btn-swap-direction').click();
-  await page.waitForFunction(() => document.body.dataset.action === 'toYaml' && document.querySelector('#output-text').textContent === 'units: 7\n');
+  await page.waitForFunction(() => document.body.dataset.action === 'jsonToProperties' && document.querySelector('#output-text').textContent === 'server.port=8080\n');
 
   // Exercise lazy CodeMirror loading under the packaged extension's strict CSP.
   await page.goto(base + 'formatter.html');

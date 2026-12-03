@@ -11,7 +11,7 @@
 
 | 关注点 | 主要归属 | 上层测试保留的内容 |
 | --- | --- | --- |
-| 格式化、宽松解析、数字精度、搜索、YAML、结构/文本差异 | `format-buffered`、`lenient-json`、`number-literals`、`search`、`yaml`、`structural-diff`、`text-diff` | Worker 的参数传递与返回数据契约 |
+| 格式化、宽松解析、数字精度、搜索、YAML、Properties、结构/文本差异 | `format-buffered`、`lenient-json`、`number-literals`、`search`、`yaml`、`properties`、`structural-diff`、`text-diff` | Worker 的参数传递与返回数据契约 |
 | Worker 缓存、快照、窗口消息 | `tasks`、`snapshots`、`worker-tree` | 页面是否正确发起操作并使用结果 |
 | 排队、取消、崩溃、传输与恢复 | `worker-client`、`worker-protocol`、`*-session` | 页面独有的视图选择、旧结果隔离、错误反馈 |
 | 虚拟窗口、树操作与文本选择 | `virtual-*`、`remote-tree`、`tree-paths` | 页面接线、焦点和用户可见结果 |

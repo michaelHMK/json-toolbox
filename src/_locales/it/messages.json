@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "Analizzato come JSONC/JSON5 (commenti rimossi, output JSON standard)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "Converti JSON o JSONC/JSON5 in YAML 1.2 preservando la precisione numerica."
   },
@@ -537,13 +525,13 @@
     "message": "Converti"
   },
   "btnToYamlTitle": {
-    "message": "Converti JSON in YAML"
+    "message": "Converti in YAML"
   },
   "btnFromYaml": {
     "message": "Converti"
   },
   "btnFromYamlTitle": {
-    "message": "Converti YAML in JSON"
+    "message": "Converti in JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ Inverti direzione"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "L’input YAML supera il limite di conversione di 10 MiB."
+  },
+  "titleConvert": {
+    "message": "Convertitore - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Convertitore"
+  },
+  "labelFrom": {
+    "message": "Da"
+  },
+  "labelTo": {
+    "message": "A"
+  },
+  "labelInferTypes": {
+    "message": "Deduci tipi"
+  },
+  "labelInferTypesTitle": {
+    "message": "Converti numeri, booleani e null invece di mantenere tutti i valori come stringhe"
+  },
+  "btnToProperties": {
+    "message": "Converti"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Converti in Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "Converti file .properties Java/Spring in YAML 1.2 strutturato."
+  },
+  "descPropertiesToJson": {
+    "message": "Converti file .properties Java/Spring in JSON formattato."
+  },
+  "descJsonToProperties": {
+    "message": "Appiattisci JSON o JSONC/JSON5 in coppie chiave-valore .properties."
+  },
+  "descYamlToProperties": {
+    "message": "Appiattisci documenti YAML in coppie chiave-valore .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "Incolla .properties o trascina un file .properties qui… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Scegli un file .properties locale o trascinalo nel riquadro di input"
+  },
+  "fileDropPropertiesHint": {
+    "message": "Rilascia per importare un file .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "Sono supportati solo i file .properties"
+  },
+  "errFileMultipleProperties": {
+    "message": "Importa un solo file .properties alla volta"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Inserisci prima del contenuto .properties"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Analisi Properties non riuscita: "
+  },
+  "errInvalidProperties": {
+    "message": "Sintassi .properties non valida."
+  },
+  "errPropertiesConflict": {
+    "message": "Conflitto nel percorso della chiave: impossibile mescolare scalare, oggetto e array nello stesso percorso."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "L’indice dell’array supera il limite supportato (10.000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "L’input Properties supera il limite di conversione di 10 MiB."
+  },
+  "errPropertiesNonContainer": {
+    "message": "L’output Properties richiede un oggetto o un array al livello radice."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Convertito in Properties · $count$ car. · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

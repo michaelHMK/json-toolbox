@@ -133,7 +133,7 @@ class ReleaseTests(unittest.TestCase):
                 mutate.assert_not_called()
 
     def test_omitted_import_and_worker_entry_are_rejected(self):
-        for omitted in ['core/json.js', 'worker/index.js', 'shared/large-input-editor.js', 'vendor/yaml.js']:
+        for omitted in ['core/json.js', 'core/properties.js', 'worker/index.js', 'shared/large-input-editor.js', 'vendor/yaml.js']:
             with self.subTest(omitted=omitted):
                 files = tuple(name for name in build_release.RUNTIME_FILES if name != omitted)
                 with patch.object(build_release, 'RUNTIME_FILES', files):

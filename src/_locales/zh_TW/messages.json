@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "已依 JSONC/JSON5 解析，已移除註解，輸出為標準 JSON"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON 工具箱"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "將 JSON 或 JSONC/JSON5 轉換為標準 YAML 1.2，完整保留數字精度。"
   },
@@ -537,13 +525,13 @@
     "message": "轉換為 YAML"
   },
   "btnToYamlTitle": {
-    "message": "將 JSON 轉換為 YAML"
+    "message": "轉換為 YAML"
   },
   "btnFromYaml": {
     "message": "轉換為 JSON"
   },
   "btnFromYamlTitle": {
-    "message": "將 YAML 轉換為 JSON"
+    "message": "轉換為 JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ 交換方向"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "YAML 輸入超過 10 MiB 轉換上限。"
+  },
+  "titleConvert": {
+    "message": "格式轉換 - JSON 工具箱"
+  },
+  "navConvert": {
+    "message": "格式轉換"
+  },
+  "labelFrom": {
+    "message": "來源格式"
+  },
+  "labelTo": {
+    "message": "目標格式"
+  },
+  "labelInferTypes": {
+    "message": "推斷類型"
+  },
+  "labelInferTypesTitle": {
+    "message": "將數字、布林與 null 轉為對應類型，關閉則全部保留為字串"
+  },
+  "btnToProperties": {
+    "message": "轉換為 Properties"
+  },
+  "btnToPropertiesTitle": {
+    "message": "轉換為 Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "將 Java / Spring 的 .properties 設定轉換為結構化 YAML 1.2。"
+  },
+  "descPropertiesToJson": {
+    "message": "將 Java / Spring 的 .properties 設定轉換為格式化 JSON。"
+  },
+  "descJsonToProperties": {
+    "message": "將 JSON 或 JSONC/JSON5 展平為 .properties 鍵值對。"
+  },
+  "descYamlToProperties": {
+    "message": "將 YAML 文件展平為 .properties 鍵值對。"
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "在此貼上 .properties 或拖入 .properties 檔案…（Cmd/Ctrl + Enter 轉換）"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "選擇本機 .properties 檔案，也可以拖到輸入區"
+  },
+  "fileDropPropertiesHint": {
+    "message": "放開以匯入 .properties 檔案"
+  },
+  "errFileTypeProperties": {
+    "message": "僅支援 .properties 檔案"
+  },
+  "errFileMultipleProperties": {
+    "message": "一次只能匯入一個 .properties 檔案"
+  },
+  "errNeedPropertiesInput": {
+    "message": "請先輸入 .properties 內容"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Properties 解析失敗："
+  },
+  "errInvalidProperties": {
+    "message": ".properties 語法無效。"
+  },
+  "errPropertiesConflict": {
+    "message": "鍵路徑衝突：同一路徑無法同時作為純量、物件或陣列。"
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "陣列索引超過支援上限（10,000）。"
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Properties 輸入超過 10 MiB 轉換上限。"
+  },
+  "errPropertiesNonContainer": {
+    "message": "轉換為 Properties 時頂層必須是物件或陣列。"
+  },
+  "statusPropertiesGenerated": {
+    "message": "已轉為 Properties · $count$ 字元 · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

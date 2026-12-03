@@ -656,20 +656,30 @@ async function generateLocaleFull(compositorBrowser, directory, { extCopy, large
     await page.keyboard.press('Escape');
 
     // Verify remaining tool samples cleanly across locales
-    for (const [pageName, modeButton, action] of [
+    for (const [pageName, setupMode, action] of [
       ['minify', null, 'minify'],
       ['escape', null, 'escape'],
-      ['escape', '#mode-unescape', 'unescape'],
+      ['escape', async () => page.locator('#mode-unescape').click(), 'unescape'],
       ['yaml', null, 'toYaml'],
-      ['yaml', '#mode-from-yaml', 'fromYaml'],
+      ['yaml', async () => page.locator('#format-from').selectOption('yaml'), 'fromYaml'],
+      ['yaml', async () => page.locator('#format-from').selectOption('properties'), 'propertiesToYaml'],
+      ['yaml', async () => {
+        await page.locator('#format-from').selectOption('properties');
+        await page.locator('#format-to').selectOption('json');
+      }, 'propertiesToJson'],
     ]) {
       await page.goto(base + `/${pageName}.html`);
-      if (modeButton) await page.locator(modeButton).click();
+      if (setupMode) await setupMode();
       await page.locator('#btn-sample').click();
       await waitForOutput(page);
       if (action === 'fromYaml') {
         const parsed = JSON.parse(await page.locator('#output-text').textContent());
         assert.equal(parsed.metadata.name, brand, `${locale}: fromYaml sample brand`);
+      } else if (action === 'propertiesToJson') {
+        const parsed = JSON.parse(await page.locator('#output-text').textContent());
+        assert.equal(parsed.app.name, brand, `${locale}: propertiesToJson sample brand`);
+      } else if (action === 'propertiesToYaml') {
+        assert.ok((await page.locator('#output-text').textContent()).includes(brand), `${locale}: propertiesToYaml sample brand`);
       } else {
         const input = await page.locator('#input').inputValue();
         const sample = action === 'unescape' ? JSON.parse('"' + input + '"') : input;

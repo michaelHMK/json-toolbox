@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "JSONC/JSON5 olarak ayrıştırıldı (yorumlar kaldırıldı, standart JSON çıktısı)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "JSON veya JSONC/JSON5 verisini sayı hassasiyetini koruyarak YAML 1.2 biçimine dönüştürün."
   },
@@ -537,13 +525,13 @@
     "message": "Dönüştür"
   },
   "btnToYamlTitle": {
-    "message": "JSON’u YAML’e dönüştür"
+    "message": "YAML’e dönüştür"
   },
   "btnFromYaml": {
     "message": "Dönüştür"
   },
   "btnFromYamlTitle": {
-    "message": "YAML’i JSON’a dönüştür"
+    "message": "JSON’a dönüştür"
   },
   "btnSwapDirection": {
     "message": "⇄ Yönü değiştir"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "YAML girdisi 10 MiB dönüştürme sınırını aşıyor."
+  },
+  "titleConvert": {
+    "message": "Biçim Dönüştürücü - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Dönüştürücü"
+  },
+  "labelFrom": {
+    "message": "Kaynak"
+  },
+  "labelTo": {
+    "message": "Hedef"
+  },
+  "labelInferTypes": {
+    "message": "Türleri çıkar"
+  },
+  "labelInferTypesTitle": {
+    "message": "Tüm değerleri metin olarak tutmak yerine sayı, mantıksal ve null değerleri dönüştür"
+  },
+  "btnToProperties": {
+    "message": "Dönüştür"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Properties’e dönüştür"
+  },
+  "descPropertiesToYaml": {
+    "message": "Java/Spring .properties dosyalarını yapılandırılmış YAML 1.2’ye dönüştürün."
+  },
+  "descPropertiesToJson": {
+    "message": "Java/Spring .properties dosyalarını biçimlendirilmiş JSON’a dönüştürün."
+  },
+  "descJsonToProperties": {
+    "message": "JSON veya JSONC/JSON5’i .properties anahtar-değer çiftlerine düzleştirin."
+  },
+  "descYamlToProperties": {
+    "message": "YAML belgelerini .properties anahtar-değer çiftlerine düzleştirin."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": ".properties yapıştırın veya buraya bir .properties dosyası bırakın… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Yerel bir .properties dosyası seçin veya giriş alanına bırakın"
+  },
+  "fileDropPropertiesHint": {
+    "message": ".properties dosyasını içe aktarmak için bırakın"
+  },
+  "errFileTypeProperties": {
+    "message": "Yalnızca .properties dosyaları desteklenir"
+  },
+  "errFileMultipleProperties": {
+    "message": "Bir seferde yalnızca bir .properties dosyası içe aktarın"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Lütfen önce .properties içeriği girin"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Properties ayrıştırma başarısız: "
+  },
+  "errInvalidProperties": {
+    "message": "Geçersiz .properties sözdizimi."
+  },
+  "errPropertiesConflict": {
+    "message": "Anahtar yolu çakışması: aynı yolda skaler, nesne ve dizi karıştırılamaz."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "Dizi dizini desteklenen sınırı (10.000) aşıyor."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Properties girdisi 10 MiB dönüştürme sınırını aşıyor."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Properties çıktısı üst düzey bir nesne veya dizi gerektirir."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Properties’e dönüştürüldü · $count$ kar. · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

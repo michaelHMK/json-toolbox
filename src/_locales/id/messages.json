@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "Diurai sebagai JSONC/JSON5 (komentar dihapus, keluaran JSON standar)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "Konversi JSON atau JSONC/JSON5 ke YAML 1.2 sambil menjaga presisi angka."
   },
@@ -537,13 +525,13 @@
     "message": "Konversi"
   },
   "btnToYamlTitle": {
-    "message": "Konversi JSON ke YAML"
+    "message": "Konversi ke YAML"
   },
   "btnFromYaml": {
     "message": "Konversi"
   },
   "btnFromYamlTitle": {
-    "message": "Konversi YAML ke JSON"
+    "message": "Konversi ke JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ Tukar arah"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "Input YAML melebihi batas konversi 10 MiB."
+  },
+  "titleConvert": {
+    "message": "Konverter Format - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "Konverter Format"
+  },
+  "labelFrom": {
+    "message": "Dari"
+  },
+  "labelTo": {
+    "message": "Ke"
+  },
+  "labelInferTypes": {
+    "message": "Deteksi tipe"
+  },
+  "labelInferTypesTitle": {
+    "message": "Konversi angka, boolean, dan null daripada mempertahankan semua nilai sebagai string"
+  },
+  "btnToProperties": {
+    "message": "Konversi"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Konversi ke Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "Konversi file .properties Java/Spring menjadi YAML 1.2 terstruktur."
+  },
+  "descPropertiesToJson": {
+    "message": "Konversi file .properties Java/Spring menjadi JSON terformat."
+  },
+  "descJsonToProperties": {
+    "message": "Ratakan JSON atau JSONC/JSON5 menjadi pasangan kunci-nilai .properties."
+  },
+  "descYamlToProperties": {
+    "message": "Ratakan dokumen YAML menjadi pasangan kunci-nilai .properties."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "Tempel .properties atau lepas file .properties di sini… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "Pilih file .properties lokal atau seret ke panel input"
+  },
+  "fileDropPropertiesHint": {
+    "message": "Lepas untuk mengimpor file .properties"
+  },
+  "errFileTypeProperties": {
+    "message": "Hanya file .properties yang didukung"
+  },
+  "errFileMultipleProperties": {
+    "message": "Impor hanya satu file .properties sekaligus"
+  },
+  "errNeedPropertiesInput": {
+    "message": "Masukkan konten .properties terlebih dahulu"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Gagal mengurai Properties: "
+  },
+  "errInvalidProperties": {
+    "message": "Sintaks .properties tidak valid."
+  },
+  "errPropertiesConflict": {
+    "message": "Konflik jalur kunci: tidak dapat mencampur skalar, objek, dan array pada jalur yang sama."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "Indeks array melebihi batas yang didukung (10.000)."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Input Properties melebihi batas konversi 10 MiB."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Output Properties memerlukan objek atau array di tingkat atas."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Dikonversi ke Properties · $count$ karakter · $time$ md",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

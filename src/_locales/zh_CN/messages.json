@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "已按 JSONC/JSON5 解析，注释已去除，输出为标准 JSON"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON 工具箱"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "将 JSON 或 JSONC/JSON5 转换为规范的 YAML 1.2，完整保留数字精度。"
   },
@@ -537,13 +525,13 @@
     "message": "转换为 YAML"
   },
   "btnToYamlTitle": {
-    "message": "将 JSON 转换为 YAML"
+    "message": "转换为 YAML"
   },
   "btnFromYaml": {
     "message": "转换为 JSON"
   },
   "btnFromYamlTitle": {
-    "message": "将 YAML 转换为 JSON"
+    "message": "转换为 JSON"
   },
   "btnSwapDirection": {
     "message": "⇄ 交换方向"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "YAML 输入超过 10 MiB 转换上限。"
+  },
+  "titleConvert": {
+    "message": "格式转换 - JSON 工具箱"
+  },
+  "navConvert": {
+    "message": "格式转换"
+  },
+  "labelFrom": {
+    "message": "源格式"
+  },
+  "labelTo": {
+    "message": "目标格式"
+  },
+  "labelInferTypes": {
+    "message": "推断类型"
+  },
+  "labelInferTypesTitle": {
+    "message": "将数字、布尔和 null 转为对应类型，关闭则全部保留为字符串"
+  },
+  "btnToProperties": {
+    "message": "转换为 Properties"
+  },
+  "btnToPropertiesTitle": {
+    "message": "转换为 Properties"
+  },
+  "descPropertiesToYaml": {
+    "message": "将 Java / Spring 的 .properties 配置转换为结构化 YAML 1.2。"
+  },
+  "descPropertiesToJson": {
+    "message": "将 Java / Spring 的 .properties 配置转换为格式化 JSON。"
+  },
+  "descJsonToProperties": {
+    "message": "将 JSON 或 JSONC/JSON5 展平为 .properties 键值对。"
+  },
+  "descYamlToProperties": {
+    "message": "将 YAML 文档展平为 .properties 键值对。"
+  },
+  "inputPropertiesPlaceholder": {
+    "message": "在此粘贴 .properties 或拖入 .properties 文件…（Cmd/Ctrl + Enter 转换）"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "选择本地 .properties 文件，也可以拖到输入区"
+  },
+  "fileDropPropertiesHint": {
+    "message": "释放以导入 .properties 文件"
+  },
+  "errFileTypeProperties": {
+    "message": "仅支持 .properties 文件"
+  },
+  "errFileMultipleProperties": {
+    "message": "一次只能导入一个 .properties 文件"
+  },
+  "errNeedPropertiesInput": {
+    "message": "请先输入 .properties 内容"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Properties 解析失败："
+  },
+  "errInvalidProperties": {
+    "message": ".properties 语法无效。"
+  },
+  "errPropertiesConflict": {
+    "message": "键路径冲突：同一路径不能同时作为标量、对象或数组。"
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "数组下标超过支持上限（10,000）。"
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Properties 输入超过 10 MiB 转换上限。"
+  },
+  "errPropertiesNonContainer": {
+    "message": "转换为 Properties 时顶层必须是对象或数组。"
+  },
+  "statusPropertiesGenerated": {
+    "message": "已转为 Properties · $count$ 字符 · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

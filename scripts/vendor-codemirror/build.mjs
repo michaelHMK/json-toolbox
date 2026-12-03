@@ -16,13 +16,15 @@ const { metafile, outputFiles } = await build({
   target: 'es2022',
   charset: 'utf8',
   plugins: [{
-    name: 'long-line-scroll',
+    name: 'codemirror-view-patches',
     setup(build) {
       build.onLoad({ filter: /[/\\]@codemirror[/\\]view[/\\]dist[/\\]index\.js$/ }, async ({ path }) => {
-        const source = await readFile(path, 'utf8');
-        const patch = await readFile(resolve(directory, 'long-line-scroll.patch'), 'utf8');
-        const contents = applyPatch(source, patch);
-        if (contents === false) throw new Error('Review long-line-scroll.patch for this @codemirror/view version');
+        let contents = await readFile(path, 'utf8');
+        for (const patchName of ['long-line-scroll.patch', 'vertical-scroll.patch']) {
+          const patch = await readFile(resolve(directory, patchName), 'utf8');
+          contents = applyPatch(contents, patch);
+          if (contents === false) throw new Error(`Review ${patchName} for this @codemirror/view version`);
+        }
         return { contents, loader: 'js' };
       });
     },

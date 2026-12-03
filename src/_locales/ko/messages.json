@@ -515,18 +515,6 @@
   "statusLenientParsed": {
     "message": "JSONC/JSON5로 구문 분석됨 (주석 제거, 표준 JSON 출력)"
   },
-  "titleYaml": {
-    "message": "JSON ↔ YAML - JSON Toolbox"
-  },
-  "navJsonYaml": {
-    "message": "JSON ↔ YAML"
-  },
-  "navYaml": {
-    "message": "JSON → YAML"
-  },
-  "navFromYaml": {
-    "message": "YAML → JSON"
-  },
   "descYaml": {
     "message": "숫자 정밀도를 유지하며 JSON 또는 JSONC/JSON5를 YAML 1.2로 변환합니다."
   },
@@ -537,13 +525,13 @@
     "message": "변환"
   },
   "btnToYamlTitle": {
-    "message": "JSON을 YAML로 변환"
+    "message": "YAML로 변환"
   },
   "btnFromYaml": {
     "message": "변환"
   },
   "btnFromYamlTitle": {
-    "message": "YAML을 JSON으로 변환"
+    "message": "JSON으로 변환"
   },
   "btnSwapDirection": {
     "message": "⇄ 방향 전환"
@@ -681,5 +669,88 @@
   },
   "errYamlInputTooLarge": {
     "message": "YAML 입력이 10 MiB 변환 제한을 초과했습니다."
+  },
+  "titleConvert": {
+    "message": "형식 변환 - JSON Toolbox"
+  },
+  "navConvert": {
+    "message": "형식 변환"
+  },
+  "labelFrom": {
+    "message": "원본"
+  },
+  "labelTo": {
+    "message": "대상"
+  },
+  "labelInferTypes": {
+    "message": "타입 추론"
+  },
+  "labelInferTypesTitle": {
+    "message": "숫자, 불리언 및 null 값을 해당 타입으로 변환합니다(끄면 모두 문자열로 유지)"
+  },
+  "btnToProperties": {
+    "message": "변환"
+  },
+  "btnToPropertiesTitle": {
+    "message": "Properties로 변환"
+  },
+  "descPropertiesToYaml": {
+    "message": "Java/Spring .properties 파일을 구조화된 YAML 1.2로 변환합니다."
+  },
+  "descPropertiesToJson": {
+    "message": "Java/Spring .properties 파일을 서식 있는 JSON으로 변환합니다."
+  },
+  "descJsonToProperties": {
+    "message": "JSON 또는 JSONC/JSON5를 .properties 키-값 쌍으로 평탄화합니다."
+  },
+  "descYamlToProperties": {
+    "message": "YAML 문서를 .properties 키-값 쌍으로 평탄화합니다."
+  },
+  "inputPropertiesPlaceholder": {
+    "message": ".properties를 붙여넣거나 .properties 파일을 드롭하세요… (Cmd/Ctrl + Enter)"
+  },
+  "btnImportPropertiesTitle": {
+    "message": "로컬 .properties 파일을 선택하거나 입력 영역에 드롭하세요"
+  },
+  "fileDropPropertiesHint": {
+    "message": "놓아서 .properties 파일 가져오기"
+  },
+  "errFileTypeProperties": {
+    "message": ".properties 파일만 지원합니다"
+  },
+  "errFileMultipleProperties": {
+    "message": "한 번에 하나의 .properties 파일만 가져올 수 있습니다"
+  },
+  "errNeedPropertiesInput": {
+    "message": "먼저 .properties 내용을 입력하세요"
+  },
+  "errPropertiesParseFailed": {
+    "message": "Properties 구문 분석 실패: "
+  },
+  "errInvalidProperties": {
+    "message": "잘못된 .properties 구문입니다."
+  },
+  "errPropertiesConflict": {
+    "message": "키 경로 충돌: 동일한 경로에 스칼라, 객체 및 배열을 함께 사용할 수 없습니다."
+  },
+  "errPropertiesArrayIndexLimit": {
+    "message": "배열 인덱스가 지원 한도(10,000)를 초과합니다."
+  },
+  "errPropertiesInputTooLarge": {
+    "message": "Properties 입력이 10 MiB 변환 제한을 초과했습니다."
+  },
+  "errPropertiesNonContainer": {
+    "message": "Properties 출력에는 최상위 객체 또는 배열이 필요합니다."
+  },
+  "statusPropertiesGenerated": {
+    "message": "Properties로 변환됨 · $count$자 · $time$ ms",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
   }
 }

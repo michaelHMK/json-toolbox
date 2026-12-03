@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTaskHandler } from '../src/worker/tasks.js';
 import { YAML_MAX_INPUT_BYTES } from '../src/core/yaml-to-json.js';
+import { PROPERTIES_MAX_INPUT_BYTES } from '../src/core/properties.js';
 import { LARGE_INPUT_THRESHOLD } from '../src/shared/text-input.js';
 import { loadPage } from './helpers/page-dom.js';
 
@@ -135,20 +136,25 @@ test('unescape selects the invalid character in the editable large input', async
   assert.equal(page.get('error').hidden, false);
 });
 
-test('merged YAML page switches modes in place, reconfigures file import, and swaps direction cleanly', async () => {
+test('converter page switches format pairs in place, reconfigures options and imports, and swaps directions cleanly', async () => {
   const page = setup('toYaml');
   assert.equal(page.getAction(), 'toYaml');
+  assert.equal(page.get('format-from').value, 'json');
+  assert.equal(page.get('format-to').value, 'yaml');
   assert.equal(page.get('indent-field').hidden, true);
+  assert.equal(page.get('infer-types-field').hidden, true);
   assert.equal(page.get('file-input').accept, '.json');
   assert.equal(page.getImportOptions().maxSize, 50 * 1024 * 1024);
 
-  // Switching mode preserves user input, clears stale state, and shows YAML options.
+  // Selecting the current target format as source automatically swaps to YAML -> JSON.
   page.get('input').value = 'a: 1\n---\nb: 2\n';
-  page.get('mode-from-yaml').click();
+  page.get('format-from').value = 'yaml';
+  page.get('format-from').events.change();
   assert.equal(page.getAction(), 'fromYaml');
-  assert.equal(page.get('mode-from-yaml').getAttribute('aria-pressed'), 'true');
-  assert.equal(page.get('mode-to-yaml').getAttribute('aria-pressed'), 'false');
+  assert.equal(page.get('format-from').value, 'yaml');
+  assert.equal(page.get('format-to').value, 'json');
   assert.equal(page.get('indent-field').hidden, false);
+  assert.equal(page.get('infer-types-field').hidden, true);
   assert.equal(page.get('file-input').accept, '.yaml,.yml');
   assert.equal(page.getImportOptions().maxSize, YAML_MAX_INPUT_BYTES);
   assert.deepEqual([...page.getImportOptions().extensions], ['.yaml', '.yml']);
@@ -169,11 +175,59 @@ test('merged YAML page switches modes in place, reconfigures file import, and sw
   assert.equal(page.getImportOptions().maxSize, 50 * 1024 * 1024);
   assert.equal(page.getOutput(), '- a: 1\n- b: 2\n');
 
-  // Swapping again carries YAML output back to YAML -> JSON and honors indent.
+  // Switch to Properties -> YAML and verify .properties import config, type inference toggle, and swap.
+  page.get('format-from').value = 'properties';
+  page.get('format-from').events.change();
+  assert.equal(page.getAction(), 'propertiesToYaml');
+  assert.equal(page.get('format-to').value, 'yaml');
+  assert.equal(page.get('indent-field').hidden, true);
+  assert.equal(page.get('infer-types-field').hidden, false);
+  assert.equal(page.get('file-input').accept, '.properties');
+  assert.equal(page.getImportOptions().maxSize, PROPERTIES_MAX_INPUT_BYTES);
+  assert.deepEqual([...page.getImportOptions().extensions], ['.properties']);
+
+  page.get('input').value = 'server.port = 8080\nserver.ssl.enabled = true\n';
+  await page.runTransform();
+  assert.equal(page.getOutput(), 'server:\n  port: 8080\n  ssl:\n    enabled: true\n');
+
+  // Disabling type inference reruns active output with string scalars.
+  page.get('infer-types').checked = false;
+  page.get('infer-types').events.change();
+  await flush();
+  assert.equal(page.getOutput(), "server:\n  port: '8080'\n  ssl:\n    enabled: 'true'\n");
+
+  // Switch target to JSON for Properties -> JSON, honoring indent and inferTypes.
+  page.get('format-to').value = 'json';
+  page.get('format-to').events.change();
+  assert.equal(page.getAction(), 'propertiesToJson');
+  assert.equal(page.get('indent-field').hidden, false);
+  assert.equal(page.get('infer-types-field').hidden, false);
+  page.get('infer-types').checked = true;
+  page.get('indent').value = '2';
+  await page.runTransform();
+  assert.equal(page.getOutput(), '{\n  "server": {\n    "port": 8080,\n    "ssl": {\n      "enabled": true\n    }\n  }\n}');
+
+  // Swapping Properties -> JSON runs JSON -> Properties with carried JSON output.
   page.get('btn-swap-direction').click();
   await flush();
-  assert.equal(page.getAction(), 'fromYaml');
-  assert.equal(page.getOutput(), '[\n    {\n        "a": 1\n    },\n    {\n        "b": 2\n    }\n]');
+  assert.equal(page.getAction(), 'jsonToProperties');
+  assert.equal(page.get('format-from').value, 'json');
+  assert.equal(page.get('format-to').value, 'properties');
+  assert.equal(page.get('infer-types-field').hidden, true);
+  assert.equal(page.getOutput(), 'server.port=8080\nserver.ssl.enabled=true\n');
+  assert.match(page.get('status').textContent, /statusPropertiesGenerated/);
+
+  // Non-container JSON shows direct error without parse-error prefix.
+  page.get('input').value = '42';
+  await page.runTransform();
+  assert.equal(page.get('error').hidden, false);
+  assert.equal(page.get('error').textContent, 'errPropertiesNonContainer');
+
+  // Initial ?mode= query selects requested converter mode directly.
+  const propsQueryPage = setup('toYaml', null, { search: '?mode=propertiesToJson' });
+  assert.equal(propsQueryPage.getAction(), 'propertiesToJson');
+  assert.equal(propsQueryPage.get('format-from').value, 'properties');
+  assert.equal(propsQueryPage.get('format-to').value, 'json');
 });
 
 test('merged Escape/Unescape page toggles mode, swaps in place, and cancels stale tasks on mode switch', async () => {
@@ -230,9 +284,11 @@ test('merged Escape/Unescape page toggles mode, swaps in place, and cancels stal
   assert.equal(pendingPage.get('input').value, 'abc');
 });
 
-test('YAML input enforces 10 MiB cap on import and on oversized in-place direction swap', async () => {
+test('YAML and Properties inputs enforce 10 MiB cap on import and on oversized in-place direction swap', async () => {
   const yamlInputPage = setup('fromYaml');
   assert.equal(yamlInputPage.getImportOptions().maxSize, YAML_MAX_INPUT_BYTES);
+  const propsInputPage = setup('propertiesToYaml');
+  assert.equal(propsInputPage.getImportOptions().maxSize, PROPERTIES_MAX_INPUT_BYTES);
   const minifyPage = setup('minify');
   assert.equal(minifyPage.getImportOptions().maxSize, 50 * 1024 * 1024);
 
@@ -243,4 +299,12 @@ test('YAML input enforces 10 MiB cap on import and on oversized in-place directi
   assert.equal(hugePage.getAction(), 'fromYaml');
   assert.equal(hugePage.get('error').hidden, false);
   assert.match(hugePage.get('error').textContent, /errYamlInputTooLarge/);
+
+  const hugePropsPage = setup('jsonToProperties');
+  hugePropsPage.textInput.setText('a=' + 'x'.repeat(PROPERTIES_MAX_INPUT_BYTES));
+  hugePropsPage.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(hugePropsPage.getAction(), 'propertiesToJson');
+  assert.equal(hugePropsPage.get('error').hidden, false);
+  assert.match(hugePropsPage.get('error').textContent, /errPropertiesInputTooLarge/);
 });
