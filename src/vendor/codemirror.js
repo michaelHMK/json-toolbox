@@ -6743,6 +6743,8 @@ var DocView = class {
           break;
         let child = tile.children[i2], end = pos + child.length;
         let childRect = child.dom.getBoundingClientRect(), { height } = childRect;
+        if (Math.abs(childRect.top) > 1e5 && Math.abs(height - this.view.viewState.heightOracle.lineHeight) < 1)
+          height = this.view.viewState.heightOracle.lineHeight;
         if (measureBounds && !i2)
           spaceAbove += childRect.top - measureBounds.top;
         if (child instanceof BlockWrapperTile) {
@@ -6783,6 +6785,9 @@ var DocView = class {
   measureTextSize() {
     let lineMeasure = this.tile.blockTiles((tile) => {
       if (tile.isLine() && tile.children.length && tile.length <= 20) {
+        let lineRect = tile.dom.getBoundingClientRect();
+        if (Math.abs(lineRect.top) > 1e4)
+          return void 0;
         let totalWidth = 0, textHeight2;
         for (let child of tile.children) {
           if (!child.isText() || /[^ -~]/.test(child.text))
@@ -6795,7 +6800,7 @@ var DocView = class {
         }
         if (totalWidth)
           return {
-            lineHeight: tile.dom.getBoundingClientRect().height,
+            lineHeight: lineRect.height,
             charWidth: totalWidth / tile.length,
             textHeight: textHeight2
           };
@@ -6807,6 +6812,7 @@ var DocView = class {
     dummy.className = "cm-line";
     dummy.style.width = "99999px";
     dummy.style.position = "absolute";
+    dummy.style.top = Math.max(0, this.view.viewState.pixelViewport.top / this.view.scaleY) + "px";
     dummy.textContent = "abc def ghi jkl mno pqr stu";
     this.view.observer.ignore(() => {
       this.tile.dom.appendChild(dummy);

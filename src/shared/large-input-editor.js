@@ -22,6 +22,8 @@ export function createLargeInputEditor(host, { text, label, onChange }) {
 
   return {
     setDocument(text) {
+      view.scrollDOM.scrollTop = 0;
+      view.scrollDOM.scrollLeft = 0;
       view.setState(EditorState.create({ doc: text, extensions }));
     },
     replace(from, to, text) {
