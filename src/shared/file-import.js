@@ -62,6 +62,7 @@ export function createFileImport({
   onImport, onError,
 }) {
   const defaultButtonLabel = triggerEl.textContent;
+  let config = { extensions, maxSize, typeErrorKey, multipleErrorKey };
   let sequence = 0;
   let dragDepth = 0;
 
@@ -102,7 +103,11 @@ export function createFileImport({
     setReading(true);
     let result;
     try {
-      result = await readTextFile(file, { extensions, maxSize, typeErrorKey });
+      result = await readTextFile(file, {
+        extensions: config.extensions,
+        maxSize: config.maxSize,
+        typeErrorKey: config.typeErrorKey,
+      });
     } catch (error) {
       if (version === sequence) {
         reportError(error, file);
@@ -160,13 +165,19 @@ export function createFileImport({
     if (files.length !== 1) {
       sequence++;
       setReading(false);
-      onError(t(multipleErrorKey));
+      onError(t(config.multipleErrorKey));
       return;
     }
     void importFile(files[0]);
   });
 
   return {
+    configure(next = {}) {
+      if (next.extensions !== undefined) config.extensions = next.extensions;
+      if (next.maxSize !== undefined) config.maxSize = next.maxSize;
+      if (next.typeErrorKey !== undefined) config.typeErrorKey = next.typeErrorKey;
+      if (next.multipleErrorKey !== undefined) config.multipleErrorKey = next.multipleErrorKey;
+    },
     reset() {
       sequence++;
       fileInput.value = '';

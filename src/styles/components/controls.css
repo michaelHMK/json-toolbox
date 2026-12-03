@@ -67,6 +67,9 @@ button.primary:hover { background: var(--accent-hover); border-color: var(--acce
 }
 .view-toggle button { padding: 3px 9px; border: 0; border-radius: 5px; background: transparent; font-size: 11px; color: var(--text-dim); }
 .view-toggle button.active { background: var(--panel); color: var(--accent); box-shadow: 0 1px 3px rgb(15 23 42 / 10%); }
+.mode-toggle { padding: 3px; border-radius: 8px; }
+.mode-toggle button { padding: 5px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; }
+.mode-toggle button.active { font-weight: 600; }
 
 #match-info, #diff-info {
   min-width: 44px;

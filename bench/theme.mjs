@@ -9,7 +9,7 @@ import { extname, resolve } from 'node:path';
 const { root } = resolveExtension(process.argv[2]?.startsWith('--') ? '.' : process.argv[2]);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const storageKey = 'json-toolbox.theme';
-const pages = ['formatter', 'minify', 'escape', 'unescape', 'yaml', 'json-from-yaml', 'compare'];
+const pages = ['formatter', 'minify', 'escape', 'yaml', 'compare'];
 const modes = ['normal', 'comfort', 'dark'];
 const colors = {
   normal: ['rgb(247, 248, 252)', 'rgb(255, 255, 255)', 'light'],
@@ -110,7 +110,7 @@ try {
       await reopened.close();
     }
   }
-  results.push('Seven pages: normal default under a dark OS, three modes, reload/reopen persistence and CSS colors');
+  results.push('Five pages: normal default under a dark OS, three modes, reload/reopen persistence and CSS colors');
 
   await page.goto(`${base}/formatter.html`);
   await select(page, 'comfort');

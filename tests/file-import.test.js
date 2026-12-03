@@ -77,6 +77,26 @@ test('YAML file import configuration accepts .yaml and .yml and rejects other ty
   assert.equal((await readTextFile(jsonFile('a: 1', 'deploy.YAML'), { extensions: ['.yaml', '.yml'], typeErrorKey: 'errFileTypeYaml' })).text, 'a: 1');
   assert.equal((await readTextFile(jsonFile('a: 1', 'config.yml'), { extensions: ['.yaml', '.yml'], typeErrorKey: 'errFileTypeYaml' })).text, 'a: 1');
   await expectKey(readTextFile(jsonFile('{}', 'data.json'), { extensions: ['.yaml', '.yml'], typeErrorKey: 'errFileTypeYaml' }), 'errFileTypeYaml');
+
+  const page = setupImport();
+  page.controller.configure({
+    extensions: ['.yaml', '.yml'],
+    maxSize: 16,
+    typeErrorKey: 'errFileTypeYaml',
+    multipleErrorKey: 'errFileMultipleYaml',
+  });
+  page.dropZone.events.drop(dragEvent([jsonFile('a: 1\n', 'one.yaml'), jsonFile('b: 2\n', 'two.yml')]));
+  assert.deepEqual(page.errors, ['errFileMultipleYaml']);
+  page.dropZone.events.drop(dragEvent([jsonFile('{}', 'data.json')]));
+  await flush();
+  assert.deepEqual(page.errors, ['errFileMultipleYaml', 'errFileTypeYaml']);
+  page.dropZone.events.drop(dragEvent([jsonFile('a: 12345678901234567890', 'big.yaml')]));
+  await flush();
+  assert.deepEqual(page.errors, ['errFileMultipleYaml', 'errFileTypeYaml', 'errFileTooLarge']);
+  page.dropZone.events.drop(dragEvent([jsonFile('a: 1\n', 'ok.yml')]));
+  await flush();
+  assert.equal(page.imported.length, 1);
+  assert.equal(page.imported[0].name, 'ok.yml');
 });
 
 test('the exact size limit is accepted and larger files are rejected before reading', async () => {

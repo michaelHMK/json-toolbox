@@ -14,23 +14,27 @@ function transfer(text) {
   return event;
 }
 
-function setup(action, runTask) {
+function setup(action, runTask, extra = {}) {
   const copied = [];
   const requests = [];
   const handler = createTaskHandler();
   let importOptions;
   const page = loadPage('transform', {
     bodyDataset: { action },
-    expose: '{ textInput, runTransform, doClear, getOutput: () => outputText }',
+    expose: '{ textInput, runTransform, doClear, getOutput: () => outputText, getAction: () => action }',
     runTask: runTask || (async (task, payload) => {
       requests.push({ action: task, ...payload });
       return handler({ action: task, ...payload });
     }),
     createFileImport(options) {
-      importOptions = options;
-      return { reset() {} };
+      importOptions = { ...options };
+      return {
+        configure(next) { Object.assign(importOptions, next); },
+        reset() {},
+      };
     },
     copyText: async (text) => { copied.push(text); return true; },
+    ...extra,
   });
   return { ...page, copied, requests, getImportOptions: () => importOptions, importText: (text) => importOptions.onImport({ text }) };
 }
@@ -131,60 +135,112 @@ test('unescape selects the invalid character in the editable large input', async
   assert.equal(page.get('error').hidden, false);
 });
 
-test('YAML transform pages forward indent, show multi-doc notice, and swap direction cleanly', async () => {
-  const navigations = [];
-  const sessionStorageData = new Map();
-  const handler = createTaskHandler();
-  const fromYamlPage = loadPage('transform', {
-    bodyDataset: { action: 'fromYaml', swapHref: 'yaml.html' },
-    expose: '{ textInput, runTransform, getOutput: () => outputText }',
-    runTask: async (task, payload) => handler({ action: task, ...payload }),
-    sessionStorageData,
-    onNavigate: (url) => navigations.push(url),
-  });
-  fromYamlPage.get('indent').value = '4';
-  fromYamlPage.get('input').value = 'a: 1\n---\nb: 2\n';
-  await fromYamlPage.runTransform();
-  assert.match(fromYamlPage.get('status').textContent, /statusJsonFromYaml/);
-  assert.match(fromYamlPage.get('status').textContent, /statusYamlMultiDoc/);
-  assert.equal(fromYamlPage.getOutput(), '[\n    {\n        "a": 1\n    },\n    {\n        "b": 2\n    }\n]');
+test('merged YAML page switches modes in place, reconfigures file import, and swaps direction cleanly', async () => {
+  const page = setup('toYaml');
+  assert.equal(page.getAction(), 'toYaml');
+  assert.equal(page.get('indent-field').hidden, true);
+  assert.equal(page.get('file-input').accept, '.json');
+  assert.equal(page.getImportOptions().maxSize, 50 * 1024 * 1024);
 
-  await fromYamlPage.get('btn-swap-direction').click();
-  await flush();
-  assert.equal(navigations.length, 1);
-  assert.match(navigations[0], /^yaml\.html\?transfer=/);
-  const query = navigations[0].slice('yaml.html'.length);
+  // Switching mode preserves user input, clears stale state, and shows YAML options.
+  page.get('input').value = 'a: 1\n---\nb: 2\n';
+  page.get('mode-from-yaml').click();
+  assert.equal(page.getAction(), 'fromYaml');
+  assert.equal(page.get('mode-from-yaml').getAttribute('aria-pressed'), 'true');
+  assert.equal(page.get('mode-to-yaml').getAttribute('aria-pressed'), 'false');
+  assert.equal(page.get('indent-field').hidden, false);
+  assert.equal(page.get('file-input').accept, '.yaml,.yml');
+  assert.equal(page.getImportOptions().maxSize, YAML_MAX_INPUT_BYTES);
+  assert.deepEqual([...page.getImportOptions().extensions], ['.yaml', '.yml']);
+  assert.equal(page.get('input').value, 'a: 1\n---\nb: 2\n');
 
-  const toYamlPage = loadPage('transform', {
-    bodyDataset: { action: 'toYaml', swapHref: 'json-from-yaml.html' },
-    expose: '{ textInput, getOutput: () => outputText }',
-    runTask: async (task, payload) => handler({ action: task, ...payload }),
-    search: query,
-    pathname: '/yaml.html',
-    sessionStorageData,
-  });
+  page.get('indent').value = '4';
+  await page.runTransform();
+  assert.match(page.get('status').textContent, /statusJsonFromYaml/);
+  assert.match(page.get('status').textContent, /statusYamlMultiDoc/);
+  assert.equal(page.getOutput(), '[\n    {\n        "a": 1\n    },\n    {\n        "b": 2\n    }\n]');
+
+  // Swapping direction switches back to JSON -> YAML in place, carrying over output without navigation.
+  page.get('btn-swap-direction').click();
   await flush();
-  assert.equal(toYamlPage.getOutput(), '- a: 1\n- b: 2\n');
-  assert.equal(sessionStorageData.size, 0);
+  assert.equal(page.getAction(), 'toYaml');
+  assert.equal(page.get('indent-field').hidden, true);
+  assert.equal(page.get('file-input').accept, '.json');
+  assert.equal(page.getImportOptions().maxSize, 50 * 1024 * 1024);
+  assert.equal(page.getOutput(), '- a: 1\n- b: 2\n');
+
+  // Swapping again carries YAML output back to YAML -> JSON and honors indent.
+  page.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(page.getAction(), 'fromYaml');
+  assert.equal(page.getOutput(), '[\n    {\n        "a": 1\n    },\n    {\n        "b": 2\n    }\n]');
 });
 
-test('YAML input enforces 10 MiB import cap and swap direction surfaces errTransferTooLarge without navigating', async () => {
+test('merged Escape/Unescape page toggles mode, swaps in place, and cancels stale tasks on mode switch', async () => {
+  const page = setup('escape');
+  page.get('input').value = '{"hi":"line1\\nline2"}';
+  await page.runTransform();
+  assert.equal(page.getOutput(), '{\\"hi\\":\\"line1\\\\nline2\\"}');
+
+  // Clicking the already active mode keeps the existing result intact.
+  page.get('mode-escape').click();
+  assert.equal(page.getOutput(), '{\\"hi\\":\\"line1\\\\nline2\\"}');
+
+  // Swapping direction moves escaped output to input and unescapes in place.
+  page.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(page.getAction(), 'unescape');
+  assert.equal(page.get('mode-unescape').getAttribute('aria-pressed'), 'true');
+  assert.equal(page.get('input').value, '{\\"hi\\":\\"line1\\\\nline2\\"}');
+  assert.equal(page.getOutput(), '{"hi":"line1\\nline2"}');
+
+  // Unescaping "" yields an empty string; swapping carries the empty result without raising an error.
+  page.get('input').value = '""';
+  await page.runTransform();
+  assert.equal(page.getOutput(), '');
+  page.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(page.getAction(), 'escape');
+  assert.equal(page.get('input').value, '');
+  assert.equal(page.get('error').hidden, true);
+
+  // Initial ?mode= query selects the requested mode within the page's allowed pair only.
+  const queryPage = setup('escape', null, { search: '?mode=unescape' });
+  assert.equal(queryPage.getAction(), 'unescape');
+  const invalidQueryPage = setup('escape', null, { search: '?mode=fromYaml' });
+  assert.equal(invalidQueryPage.getAction(), 'escape');
+
+  // Switching mode cancels an in-flight worker task and discards its late reply.
+  let finish;
+  let cancellations = 0;
+  const runTask = Object.assign((task) => task === 'escape'
+    ? new Promise((resolve) => { finish = resolve; })
+    : Promise.resolve({ ok: true, result: { text: 'ok' }, duration: 1 }), {
+    cancel() { cancellations++; },
+  });
+  const pendingPage = setup('escape', runTask);
+  pendingPage.get('input').value = 'abc';
+  const pending = pendingPage.runTransform();
+  const beforeSwitchCancellations = cancellations;
+  pendingPage.get('mode-unescape').click();
+  assert.equal(cancellations, beforeSwitchCancellations + 1);
+  finish({ ok: true, result: { text: 'stale' }, duration: 1 });
+  await pending;
+  assert.equal(pendingPage.getOutput(), '');
+  assert.equal(pendingPage.get('input').value, 'abc');
+});
+
+test('YAML input enforces 10 MiB cap on import and on oversized in-place direction swap', async () => {
   const yamlInputPage = setup('fromYaml');
   assert.equal(yamlInputPage.getImportOptions().maxSize, YAML_MAX_INPUT_BYTES);
   const minifyPage = setup('minify');
   assert.equal(minifyPage.getImportOptions().maxSize, 50 * 1024 * 1024);
 
-  const navigations = [];
-  const hugePage = loadPage('transform', {
-    bodyDataset: { action: 'toYaml', swapHref: 'json-from-yaml.html' },
-    expose: '{ textInput }',
-    runTask: async () => ({ ok: true, result: {} }),
-    onNavigate: (url) => navigations.push(url),
-  });
-  hugePage.textInput.setText('x'.repeat(10 * 1024 * 1024));
-  await hugePage.get('btn-swap-direction').click();
+  const hugePage = setup('toYaml');
+  hugePage.textInput.setText('a: ' + 'x'.repeat(YAML_MAX_INPUT_BYTES));
+  hugePage.get('btn-swap-direction').click();
   await flush();
-  assert.equal(navigations.length, 0);
+  assert.equal(hugePage.getAction(), 'fromYaml');
   assert.equal(hugePage.get('error').hidden, false);
-  assert.equal(hugePage.get('error').textContent, 'errTransferTooLarge');
+  assert.match(hugePage.get('error').textContent, /errYamlInputTooLarge/);
 });

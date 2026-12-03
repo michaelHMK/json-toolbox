@@ -171,7 +171,8 @@ try {
   for (const name of ['formatter', 'compare', 'minify', 'escape', 'unescape']) {
     for (const shape of ['single', 'multiline']) {
       for (const type of ['paste', 'drop']) {
-        await page.goto(`${base}/${name}.html`);
+        await page.goto(`${base}/${name === 'unescape' ? 'escape' : name}.html`);
+        if (name === 'unescape') await page.locator('#mode-unescape').click();
         if (name === 'formatter') await page.locator('#auto-format').uncheck();
         await prepareTransfer(shape);
         await settle();

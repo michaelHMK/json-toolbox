@@ -34,7 +34,8 @@ page.on('pageerror', (error) => errors.push(error.message));
 
 try {
   for (const action of ['escape', 'unescape']) {
-    await page.goto(`${base}/${action}.html`);
+    await page.goto(`${base}/escape.html`);
+    if (action === 'unescape') await page.locator('#mode-unescape').click();
     // Construct the document and populate the browser's clipboard before timing.
     await page.evaluate(async ({ sizeMiB, action, verify }) => {
       const json = '{"first":"large-paste-source","value":"' + 'x'.repeat(Math.round(sizeMiB * 1024 * 1024)) + '","last":"end-of-source"}';

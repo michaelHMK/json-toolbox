@@ -88,7 +88,7 @@ try {
       return item;
     }
 
-    for (const name of ['formatter', 'minify', 'escape', 'unescape', 'yaml', 'json-from-yaml', 'compare', 'viewer']) {
+    for (const name of ['formatter', 'minify', 'escape', 'yaml', 'compare', 'viewer']) {
       await page.goto(`${base}/${name}.html`);
       await page.waitForFunction((expected) => document.documentElement.lang === expected, locale);
       const semantics = await page.evaluate(() => {

@@ -23,36 +23,18 @@ const navItems = [
     id: 'escape',
     href: 'escape.html',
     label: 'navEscape',
-    fallback: 'JSON Escape',
+    fallback: 'Escape / Unescape',
     shapes: [
       ['path', { d: 'M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M15 5l-6 14' }],
     ],
   },
   {
-    id: 'unescape',
-    href: 'unescape.html',
-    label: 'navUnescape',
-    fallback: 'JSON Unescape',
-    shapes: [
-      ['path', { d: 'M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M8 12h8M12 8l4 4-4 4' }],
-    ],
-  },
-  {
     id: 'yaml',
     href: 'yaml.html',
-    label: 'navYaml',
-    fallback: 'JSON → YAML',
+    label: 'navJsonYaml',
+    fallback: 'JSON ↔ YAML',
     shapes: [
       ['path', { d: 'M7 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2M13 7h8M13 12h8M13 17h6M8 12h3' }],
-    ],
-  },
-  {
-    id: 'from-yaml',
-    href: 'json-from-yaml.html',
-    label: 'navFromYaml',
-    fallback: 'YAML → JSON',
-    shapes: [
-      ['path', { d: 'M3 7h8M3 12h8M3 17h6M17 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2M13 12h3' }],
     ],
   },
   {

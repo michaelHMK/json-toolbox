@@ -15,10 +15,7 @@
     "message": "Minifikacja JSON - JSON Toolbox"
   },
   "titleEscape": {
-    "message": "Escapowanie JSON - JSON Toolbox"
-  },
-  "titleUnescape": {
-    "message": "Cofanie escapowania - JSON Toolbox"
+    "message": "Escapowanie / Cofanie JSON - JSON Toolbox"
   },
   "titleCompare": {
     "message": "Porównanie JSON - JSON Toolbox"
@@ -36,10 +33,7 @@
     "message": "Minifikacja JSON"
   },
   "navEscape": {
-    "message": "Escapowanie JSON"
-  },
-  "navUnescape": {
-    "message": "Cofanie escapowania"
+    "message": "Escapuj / Cofnij"
   },
   "navCompare": {
     "message": "Porównanie JSON"
@@ -522,10 +516,10 @@
     "message": "Przeanalizowano jako JSONC/JSON5 (komentarze usunięte, standardowy wynik JSON)"
   },
   "titleYaml": {
-    "message": "JSON na YAML - JSON Toolbox"
+    "message": "JSON ↔ YAML - JSON Toolbox"
   },
-  "titleFromYaml": {
-    "message": "YAML na JSON - JSON Toolbox"
+  "navJsonYaml": {
+    "message": "JSON ↔ YAML"
   },
   "navYaml": {
     "message": "JSON → YAML"

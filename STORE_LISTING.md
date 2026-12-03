@@ -29,7 +29,7 @@ JSON <-> YAML 双向转换：
 - 侧边栏“自动格式化网页中的 JSON”开关默认关闭，不访问任何网页；仅在你主动开启时请求可选站点权限，查看器支持 原文 / 格式化 切换、复制、“在工具箱中打开”以及可选的 `text/plain` 纯文本页面开关
 
 导入本地文件：
-- 七个工具页面均支持选择文件或拖放导入（JSON 与对比页支持 `.json`，YAML 转 JSON 支持 `.yaml` / `.yml`）
+- 五个工具页面均支持选择文件或拖放导入（JSON、转义与对比页支持 `.json`，`YAML → JSON` 模式支持 `.yaml` / `.yml`）
 - 每次导入一个 UTF-8 编码文件（`.json` 最大 50 MiB；`YAML → JSON` 的 `.yaml` / `.yml` 最大 10 MiB），导入后自动开始处理；对比页面会在两侧均有内容时自动对比
 - 导入大文件、粘贴或拖放超长文本时直接在编辑器中打开，可编辑并复制全文
 
@@ -78,7 +78,7 @@ Webpage JSON, auto-format and right-click menu:
 - Optional "Auto-format JSON pages" switch in the sidebar is OFF by default and requests optional host access only when turned on, with Raw / Formatted view toggle, Copy, "Open in JSON Toolbox" and an optional `text/plain` sub-option
 
 Import local files:
-- Across all seven tool pages, choose a file or drag and drop into an input pane
+- Across all five tool pages, choose a file or drag and drop into an input pane
 - Import UTF-8 files one at a time (`.json` up to 50 MiB across JSON/Compare tools; `.yaml` / `.yml` up to 10 MiB on YAML -> JSON). Processing starts automatically after import
 - Large files or pasted/dropped long text open directly in the editor where you can inspect, edit and copy the full content
 
@@ -230,8 +230,8 @@ No account, credentials or network connection are needed for local toolbox tools
 
 1. Install the extension, confirming there are zero install-time permission warnings, then click its toolbar icon to open the JSON Toolbox tab.
 2. On JSON Formatter, click Sample and then Format, or paste lenient JSONC/JSON5 (e.g. comments, trailing commas, unquoted keys, `0xFF`) to verify automatic lenient fallback with status notification. Switch to Tree to expand nodes and search keys or values.
-3. Open JSON Minify, JSON Escape, JSON Unescape, `JSON -> YAML` and `YAML -> JSON` from the sidebar. Each page has a Sample button, action button and copy control; test swapping direction between YAML pages.
-4. Across all seven tool pages, use Import file or drop a UTF-8 file (`.json` up to 50 MiB, or `.yaml` / `.yml` up to 10 MiB on `YAML -> JSON`). Processing starts automatically after import. Large files open directly in the editor.
+3. Open JSON Minify, Escape / Unescape, and `JSON ↔ YAML` from the sidebar. Each page has a Sample button, action button and copy control; switch modes and test in-place direction swapping on Escape / Unescape and `JSON ↔ YAML`.
+4. Across all five tool pages, use Import file or drop a UTF-8 file (`.json` up to 50 MiB, or `.yaml` / `.yml` up to 10 MiB in `YAML → JSON` mode). Processing starts automatically after import. Large files open directly in the editor.
 5. Open JSON Compare and click Sample, then Compare. Inspect structural diffs, optional array key matching (`id`), ignored paths, diffs-only filtering, and text comparison view.
 6. Right-click selected JSON text on any normal webpage -> choose "Open selection in JSON Toolbox" to inspect instant handoff via `chrome.storage.session` (cleared immediately after load).
 7. On an API/JSON webpage (or local test JSON page), right-click -> "Format JSON on this page" to verify on-demand rendering via `activeTab`, toggling Raw / Formatted and "Open in JSON Toolbox".

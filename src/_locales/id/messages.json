@@ -15,10 +15,7 @@
     "message": "Minifikasi JSON - JSON Toolbox"
   },
   "titleEscape": {
-    "message": "Escape JSON - JSON Toolbox"
-  },
-  "titleUnescape": {
-    "message": "Hapus Escape JSON - JSON Toolbox"
+    "message": "Escape / Hapus Escape JSON - JSON Toolbox"
   },
   "titleCompare": {
     "message": "Bandingkan JSON - JSON Toolbox"
@@ -36,10 +33,7 @@
     "message": "Minifikasi JSON"
   },
   "navEscape": {
-    "message": "Escape JSON"
-  },
-  "navUnescape": {
-    "message": "Hapus Escape JSON"
+    "message": "Escape / Unescape"
   },
   "navCompare": {
     "message": "Bandingkan JSON"
@@ -522,10 +516,10 @@
     "message": "Diurai sebagai JSONC/JSON5 (komentar dihapus, keluaran JSON standar)"
   },
   "titleYaml": {
-    "message": "JSON ke YAML - JSON Toolbox"
+    "message": "JSON ↔ YAML - JSON Toolbox"
   },
-  "titleFromYaml": {
-    "message": "YAML ke JSON - JSON Toolbox"
+  "navJsonYaml": {
+    "message": "JSON ↔ YAML"
   },
   "navYaml": {
     "message": "JSON → YAML"

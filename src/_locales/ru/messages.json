@@ -15,10 +15,7 @@
     "message": "Сжатие JSON - JSON Toolbox"
   },
   "titleEscape": {
-    "message": "Экранирование JSON - JSON Toolbox"
-  },
-  "titleUnescape": {
-    "message": "Снятие экранирования JSON - JSON Toolbox"
+    "message": "Экранирование / Снятие JSON - JSON Toolbox"
   },
   "titleCompare": {
     "message": "Сравнение JSON - JSON Toolbox"
@@ -36,10 +33,7 @@
     "message": "Сжатие JSON"
   },
   "navEscape": {
-    "message": "Экранирование JSON"
-  },
-  "navUnescape": {
-    "message": "Снятие экранирования JSON"
+    "message": "Экранир. / Снять"
   },
   "navCompare": {
     "message": "Сравнение JSON"
@@ -522,10 +516,10 @@
     "message": "Разобрано как JSONC/JSON5 (комментарии удалены, вывод в стандартном JSON)"
   },
   "titleYaml": {
-    "message": "JSON в YAML - JSON Toolbox"
+    "message": "JSON ↔ YAML - JSON Toolbox"
   },
-  "titleFromYaml": {
-    "message": "YAML в JSON - JSON Toolbox"
+  "navJsonYaml": {
+    "message": "JSON ↔ YAML"
   },
   "navYaml": {
     "message": "JSON → YAML"

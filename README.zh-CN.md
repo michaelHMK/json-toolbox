@@ -32,12 +32,11 @@ JSON 工具箱是一个以性能和隐私为核心的 Chrome 扩展（Manifest V
 | --- | --- |
 | **JSON 格式化** | 美化（2 空格 / 4 空格 / Tab），完整保留大整数与小数字面精度；严格 JSON 失败时自动回退到 JSONC / JSON5 宽松解析（支持行/块注释、末尾逗号、单引号、无引号键名、十六进制整数）并显示状态提示；语法错误行列导航；树形折叠、按层级展开、搜索与一键复制 |
 | **JSON 压缩** | 去除空白压缩为单行（兼容 JSONC / JSON5 宽松回退）；提示无效 JSON 及错误行列位置 |
-| **JSON 转义 / 去转义** | 文本与 JSON 字符串互转，一键复制 |
-| **JSON → YAML** | 将 JSON / JSONC / JSON5 转换为规范 YAML 1.2（完整保留数位精度、安全引号与多行块标量），支持一键交换转换方向 |
-| **YAML → JSON** | 将 YAML 1.2（支持多文档 YAML 转 JSON 数组）转回标准 JSON，保留数字精度并防范循环与过量别名 |
+| **JSON 转义 / 去转义** | 在同一页面内切换文本转义与去转义，支持原位交换方向与一键复制 |
+| **JSON ↔ YAML** | 在同一页面内完成 JSON / JSONC / JSON5 与 YAML 1.2 双向转换（保留数位精度、安全引号、多行块标量、多文档 YAML 转 JSON 数组与别名防护），支持原位交换方向 |
 | **JSON 对比** | 双 JSON / JSONC / JSON5 结构化 diff（新增 / 删除 / 变更 / 类型变化）；数组按下标或主键配对；可忽略指定路径；树形高亮与「只看差异」；文本逐行 diff |
 
-各输入页支持选择文件或拖拽导入 UTF-8 本地文件（JSON 及对比工具支持 `.json`，单个最大 50 MiB；`YAML → JSON` 支持 `.yaml` / `.yml`，最大 10 MiB），导入后自动执行操作。还可在任意网页选中文字后右键「在 JSON 工具箱中打开选中内容」，直接打开并格式化。
+各输入页支持选择文件或拖拽导入 UTF-8 本地文件（JSON、转义及对比工具支持 `.json`，单个最大 50 MiB；`YAML → JSON` 模式支持 `.yaml` / `.yml`，最大 10 MiB），导入后自动执行操作。还可在任意网页选中文字后右键「在 JSON 工具箱中打开选中内容」，直接打开并格式化。
 
 ## 自动格式化网页 JSON
 
@@ -69,14 +68,14 @@ JSON 工具箱是一个以性能和隐私为核心的 Chrome 扩展（Manifest V
 ```
 src/                   # 完整扩展目录，在 Chrome 中加载此目录
   manifest.json        # 扩展清单
-  *.html               # 七个工具页及内嵌网页查看器 viewer.html 的入口
+  *.html               # 五个工具页及内嵌网页查看器 viewer.html 的入口
   background.js        # Service Worker：工具栏打开、右键菜单、权限与脚本同步、令牌传递
   content/
     detect.js          # 文档初始阶段的网页 JSON 检测与嵌入式查看宿主脚本
   pages/               # 页面交互、视图状态与渲染
     formatter.js
     compare.js
-    transform.js       # 压缩、转义、去转义、YAML 双向转换共用页面逻辑
+    transform.js       # 压缩、转义/去转义与 JSON ↔ YAML 共用页面逻辑
     viewer.js          # 内嵌网页 JSON 查看器逻辑（隔离 iframe）
   shared/              # 浏览器界面、自动格式化设置、文档/对比会话与 Worker 通信
   vendor/              # 扩展自带的 CodeMirror 编辑器、YAML 解析器及第三方许可证

@@ -15,10 +15,7 @@
     "message": "JSON 压缩 - JSON 工具箱"
   },
   "titleEscape": {
-    "message": "JSON 转义 - JSON 工具箱"
-  },
-  "titleUnescape": {
-    "message": "JSON 去转义 - JSON 工具箱"
+    "message": "JSON 转义 / 去转义 - JSON 工具箱"
   },
   "titleCompare": {
     "message": "JSON 对比 - JSON 工具箱"
@@ -36,10 +33,7 @@
     "message": "JSON 压缩"
   },
   "navEscape": {
-    "message": "JSON 转义"
-  },
-  "navUnescape": {
-    "message": "JSON 去转义"
+    "message": "JSON 转义 / 去转义"
   },
   "navCompare": {
     "message": "JSON 对比"
@@ -522,10 +516,10 @@
     "message": "已按 JSONC/JSON5 解析，注释已去除，输出为标准 JSON"
   },
   "titleYaml": {
-    "message": "JSON 转 YAML - JSON 工具箱"
+    "message": "JSON ↔ YAML - JSON 工具箱"
   },
-  "titleFromYaml": {
-    "message": "YAML 转 JSON - JSON 工具箱"
+  "navJsonYaml": {
+    "message": "JSON ↔ YAML"
   },
   "navYaml": {
     "message": "JSON → YAML"
