@@ -140,6 +140,57 @@ async function verifyMiddleEdit(page, editor, sourceLength) {
   await view.dispose();
 }
 
+async function assertVerticalThumbDrag(page, label) {
+  // Keep Chromium's native scrollbar (not ::-webkit-scrollbar) so the
+  // compositor-driven thumb-drag path is exercised.
+  const metrics = await page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const scroller = document.querySelector('.large-input-editor .cm-scroller');
+    const rect = scroller.getBoundingClientRect();
+    const width = scroller.offsetWidth - scroller.clientWidth;
+    return {
+      x: rect.left + scroller.clientWidth + width / 2,
+      top: rect.top,
+      clientHeight: scroller.clientHeight,
+      scrollHeight: scroller.scrollHeight,
+      width,
+    };
+  });
+  assert.ok(metrics.width > 0, `${label}: vertical scrollbar is visible`);
+
+  // Regardless of platform arrow buttons or thumb height, track travel is
+  // strictly shorter than clientHeight, so 1:1 tracking must satisfy
+  // ratio > travel / clientHeight and advance on every drag step.
+  const startY = metrics.top + 30;
+  const travel = Math.round(metrics.clientHeight * 0.6);
+  const minExpectedRatio = travel / metrics.clientHeight;
+  const steps = 10;
+  await page.mouse.move(metrics.x, startY);
+  await page.mouse.down();
+  let droppedSteps = 0;
+  const scrollHeights = new Set([metrics.scrollHeight]);
+  for (let step = 1; step <= steps; step++) {
+    const before = await page.evaluate(() => document.querySelector('.large-input-editor .cm-scroller').scrollTop);
+    await page.mouse.move(metrics.x, startY + (travel * step) / steps);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const after = await page.evaluate(() => {
+      const scroller = document.querySelector('.large-input-editor .cm-scroller');
+      return { scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight };
+    });
+    scrollHeights.add(after.scrollHeight);
+    if (after.scrollTop <= before) droppedSteps++;
+  }
+  await page.mouse.up();
+  const ratio = await page.evaluate(() => {
+    const scroller = document.querySelector('.large-input-editor .cm-scroller');
+    return scroller.scrollTop / (scroller.scrollHeight - scroller.clientHeight);
+  });
+  assert.equal(scrollHeights.size, 1, `${label}: scrollHeight should stay stable during drag (${[...scrollHeights].join(', ')})`);
+  assert.equal(droppedSteps, 0, `${label}: every vertical scrollbar drag step should advance scrollTop`);
+  assert.ok(ratio > minExpectedRatio,
+    `${label}: vertical thumb should track pointer 1:1 (actual=${ratio.toFixed(3)}, minExpected=${minExpectedRatio.toFixed(3)})`);
+}
+
 async function verifyVerticalThumbDrag(context, base, errors) {
   // Exceed CodeMirror's 7M px BigScaler threshold (~400k lines) so both height
   // pinning and BigScaler viewport projection are exercised.
@@ -166,48 +217,7 @@ async function verifyVerticalThumbDrag(context, base, errors) {
       return scroller && scroller.scrollHeight > 6000000;
     });
     await page.waitForFunction(() => document.querySelector('#status').textContent || !document.querySelector('#error').hidden);
-    // Keep Chromium's native scrollbar (not ::-webkit-scrollbar) so the
-    // compositor-driven thumb-drag path is exercised.
-    const metrics = await page.evaluate(async () => {
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      const scroller = document.querySelector('.large-input-editor .cm-scroller');
-      const rect = scroller.getBoundingClientRect();
-      const width = scroller.offsetWidth - scroller.clientWidth;
-      return {
-        x: rect.left + scroller.clientWidth + width / 2,
-        top: rect.top,
-        clientHeight: scroller.clientHeight,
-        scrollHeight: scroller.scrollHeight,
-        width,
-      };
-    });
-    assert.ok(metrics.width > 0, 'vertical scrollbar is visible');
-
-    // Regardless of platform arrow buttons or thumb height, track travel is
-    // strictly shorter than clientHeight, so 1:1 tracking must satisfy
-    // ratio > travel / clientHeight and advance on every drag step.
-    const startY = metrics.top + 30;
-    const travel = Math.round(metrics.clientHeight * 0.6);
-    const minExpectedRatio = travel / metrics.clientHeight;
-    const steps = 10;
-    await page.mouse.move(metrics.x, startY);
-    await page.mouse.down();
-    let droppedSteps = 0;
-    for (let step = 1; step <= steps; step++) {
-      const before = await page.evaluate(() => document.querySelector('.large-input-editor .cm-scroller').scrollTop);
-      await page.mouse.move(metrics.x, startY + (travel * step) / steps);
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      const after = await page.evaluate(() => document.querySelector('.large-input-editor .cm-scroller').scrollTop);
-      if (after <= before) droppedSteps++;
-    }
-    await page.mouse.up();
-    const ratio = await page.evaluate(() => {
-      const scroller = document.querySelector('.large-input-editor .cm-scroller');
-      return scroller.scrollTop / (scroller.scrollHeight - scroller.clientHeight);
-    });
-    assert.equal(droppedSteps, 0, 'every vertical scrollbar drag step should advance scrollTop');
-    assert.ok(ratio > minExpectedRatio,
-      `vertical thumb should track pointer 1:1 (actual=${ratio.toFixed(3)}, minExpected=${minExpectedRatio.toFixed(3)})`);
+    await assertVerticalThumbDrag(page, '400k BigScaler JSON');
 
     // Scrolling to the very bottom must render the final line inside the viewport.
     await page.evaluate(() => {
@@ -224,6 +234,37 @@ async function verifyVerticalThumbDrag(context, base, errors) {
         tail && tail.top >= bounds.top - 1 && tail.bottom <= bounds.bottom + 2;
     });
     assert.ok(lastVisible, 'final line should be visible at bottom of multiline large document');
+
+    // Pasting large Properties (>20-char lines, scrolled to bottom), converting to JSON,
+    // and swapping direction must reset scrollTop and keep lineHeight exact (no float32 drift).
+    await page.goto(base + '/yaml.html');
+    await page.selectOption('#format-from', 'properties');
+    await page.selectOption('#format-to', 'json');
+    const propLines = [];
+    for (let index = 0; index < 150000; index++) {
+      propLines.push(`app.mod${index % 20}.sub${index % 10}.key${index}=val_${index}`);
+    }
+    await page.evaluate((text) => {
+      const input = document.querySelector('#input');
+      const transfer = new DataTransfer();
+      transfer.setData('text/plain', text);
+      input.focus();
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, propLines.join('\n'));
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('.large-input-editor .cm-scroller');
+      return scroller && scroller.scrollHeight > 2000000;
+    });
+    await page.locator('#btn-run').click();
+    await page.waitForFunction(() => document.querySelector('#status').textContent.length > 0);
+    await page.locator('#btn-swap-direction').click();
+    await page.waitForFunction(() => {
+      const busy = document.querySelector('#busy');
+      return (!busy || busy.hidden) && document.querySelector('#status').textContent.length > 0;
+    });
+    const postSwapTop = await page.evaluate(() => document.querySelector('.large-input-editor .cm-scroller').scrollTop);
+    assert.equal(postSwapTop, 0, 'swap direction should reset large editor scrollTop to 0');
+    await assertVerticalThumbDrag(page, '150k Properties->JSON swap');
   } finally {
     await page.close();
   }

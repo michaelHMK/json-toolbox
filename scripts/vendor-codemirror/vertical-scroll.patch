@@ -75,7 +75,48 @@
          });
          let gaps = [];
          if (this.view.viewport.from || this.view.viewport.to < this.view.state.doc.length)
-@@ -6287,7 +6316,7 @@
+@@ -3294,6 +3323,8 @@
+                     break;
+                 let child = tile.children[i], end = pos + child.length;
+                 let childRect = child.dom.getBoundingClientRect(), { height } = childRect;
++                if (Math.abs(childRect.top) > 100000 && Math.abs(height - this.view.viewState.heightOracle.lineHeight) < 1)
++                    height = this.view.viewState.heightOracle.lineHeight;
+                 if (measureBounds && !i)
+                     spaceAbove += childRect.top - measureBounds.top;
+                 if (child instanceof BlockWrapperTile) {
+@@ -3335,6 +3366,9 @@
+     measureTextSize() {
+         let lineMeasure = this.tile.blockTiles(tile => {
+             if (tile.isLine() && tile.children.length && tile.length <= 20) {
++                let lineRect = tile.dom.getBoundingClientRect();
++                if (Math.abs(lineRect.top) > 10000)
++                    return undefined;
+                 let totalWidth = 0, textHeight;
+                 for (let child of tile.children) {
+                     if (!child.isText() || /[^ -~]/.test(child.text))
+@@ -3347,7 +3381,7 @@
+                 }
+                 if (totalWidth)
+                     return {
+-                        lineHeight: tile.dom.getBoundingClientRect().height,
++                        lineHeight: lineRect.height,
+                         charWidth: totalWidth / tile.length,
+                         textHeight
+                     };
+@@ -3356,10 +3390,12 @@
+         if (lineMeasure)
+             return lineMeasure;
+         // If no workable line exists, force a layout of a measurable element
++        // near the visible viewport so float32 DOMRect coordinates stay exact.
+         let dummy = document.createElement("div"), lineHeight, charWidth, textHeight;
+         dummy.className = "cm-line";
+         dummy.style.width = "99999px";
+         dummy.style.position = "absolute";
++        dummy.style.top = Math.max(0, this.view.viewState.pixelViewport.top / this.view.scaleY) + "px";
+         dummy.textContent = "abc def ghi jkl mno pqr stu";
+         this.view.observer.ignore(() => {
+             this.tile.dom.appendChild(dummy);
+@@ -6287,7 +6323,7 @@
          this.stateDeco = staticDeco(this.state);
          let contentChanges = update.changedRanges;
          let heightChanges = ChangedRange.extendWithRanges(contentChanges, heightRelevantDecoChanges(prevDeco, this.stateDeco, update ? update.changes : ChangeSet.empty(this.state.doc.length)));
@@ -84,7 +125,7 @@
          let scrollAnchor = this.scrolledToBottom ? null : this.scrollAnchorAt(this.scrollOffset);
          clearHeightChangeFlag();
          this.heightMap = this.heightMap.applyChanges(this.stateDeco, update.startState.doc, this.heightOracle.setDoc(this.state.doc), heightChanges);
-@@ -6299,7 +6328,7 @@
+@@ -6299,7 +6335,7 @@
          }
          else {
              this.scrollAnchorPos = -1;
@@ -93,7 +134,7 @@
          }
          let viewport = heightChanges.length ? this.mapViewport(this.viewport, update.changes) : this.viewport;
          if (scrollTarget && (scrollTarget.range.head < viewport.from || scrollTarget.range.head > viewport.to) ||
-@@ -6409,12 +6438,12 @@
+@@ -6409,12 +6445,12 @@
              if (heightChangeFlag)
                  result |= 2 /* UpdateFlag.Height */;
          }
@@ -108,7 +149,7 @@
              this.viewport = this.getViewport(bias, this.scrollTarget);
              result |= this.updateForViewport();
          }
-@@ -6441,8 +6470,39 @@
+@@ -6441,8 +6477,39 @@
          // since the last update). It'll hold a number between 0 and 1
          let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
          let map = this.heightMap, oracle = this.heightOracle;
@@ -150,7 +191,7 @@
          // If scrollTarget is given, make sure the viewport includes that position
          if (scrollTarget) {
              let { head } = scrollTarget.range;
-@@ -8227,20 +8287,25 @@
+@@ -8227,20 +8294,25 @@
          let updated = null;
          let scroll = this.viewState.scrollParent, scrollOffset = this.viewState.getScrollOffset();
          let { scrollAnchorPos, scrollAnchorHeight } = this.viewState;
@@ -177,7 +218,7 @@
                      }
                  }
                  this.updateState = 1 /* UpdateState.Measuring */;
-@@ -8294,16 +8359,18 @@
+@@ -8294,16 +8366,18 @@
                      }
                  if (redrawn)
                      this.docView.updateSelection(true);
@@ -200,7 +241,7 @@
                                  this.viewState.lineBlockAt(scrollAnchorPos).top;
                              let diff = (newAnchorHeight - scrollAnchorHeight) / this.scaleY;
                              if ((diff > 1 || diff < -1) &&
-@@ -8320,7 +8387,8 @@
+@@ -8320,7 +8394,8 @@
                              }
                          }
                      }
