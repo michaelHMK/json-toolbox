@@ -27,6 +27,8 @@
   --add-bg: #eaf9f0;
   --add-text: #14724b;
   --chg-bg: #fff7d6;
+  --sidebar-peek-shadow: 12px 0 32px rgb(15 23 42 / 12%), 2px 0 8px rgb(15 23 42 / 6%);
+  --sidebar-peek-shadow-rtl: -12px 0 32px rgb(15 23 42 / 12%), -2px 0 8px rgb(15 23 42 / 6%);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -56,6 +58,8 @@
   --add-bg: #e5ecdd;
   --add-text: #42633f;
   --chg-bg: #f0e5be;
+  --sidebar-peek-shadow: 12px 0 32px rgb(61 64 54 / 14%), 2px 0 8px rgb(61 64 54 / 7%);
+  --sidebar-peek-shadow-rtl: -12px 0 32px rgb(61 64 54 / 14%), -2px 0 8px rgb(61 64 54 / 7%);
 }
 
 :root[data-theme="dark"] {
@@ -86,4 +90,6 @@
   --add-bg: #173328;
   --add-text: #8cdeb0;
   --chg-bg: #3b320f;
+  --sidebar-peek-shadow: 14px 0 36px rgb(0 0 0 / 48%), 2px 0 10px rgb(0 0 0 / 32%);
+  --sidebar-peek-shadow-rtl: -14px 0 36px rgb(0 0 0 / 48%), -2px 0 10px rgb(0 0 0 / 32%);
 }

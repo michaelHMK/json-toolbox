@@ -207,10 +207,13 @@ try {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       });
       await settleSidebar();
-      // Scrub collapse and expand transitions to ensure smooth pacing and zero vertical bounce/reflow.
+      // Scrub collapse and expand transitions to ensure smooth pacing, lockstep drawer/slot width and zero icon/vertical jitter.
       for (const expectedState of ['collapsed', 'expanded', 'collapsed']) {
         const start = await localizedPage.evaluate(() => ({
           sidebarWidth: document.getElementById('sidebar').getBoundingClientRect().width,
+          surfaceWidth: document.querySelector('.sidebar-surface').getBoundingClientRect().width,
+          toggleLeft: document.getElementById('sidebar-toggle').getBoundingClientRect().left,
+          navIconLeft: document.querySelector('.nav-link .nav-icon').getBoundingClientRect().left,
           themeTop: document.getElementById('theme-trigger').getBoundingClientRect().top,
           settingsTriggerTop: document.getElementById('settings-trigger').getBoundingClientRect().top,
           footerTop: document.querySelector('.sidebar-footer').getBoundingClientRect().top,
@@ -218,16 +221,20 @@ try {
         }));
         const samples = await localizedPage.evaluate(() => {
           const sidebar = document.getElementById('sidebar');
+          const surface = document.querySelector('.sidebar-surface');
           document.getElementById('sidebar-toggle').click();
           void sidebar.offsetWidth;
           const animations = sidebar.getAnimations({ subtree: true });
           for (const animation of animations) animation.pause();
           const points = [];
-          for (const ms of [0, 60, 120, 180, 260, 340]) {
+          for (const ms of [0, 60, 120, 180, 240]) {
             for (const animation of animations) animation.currentTime = ms;
             points.push({
               ms,
               sidebarWidth: sidebar.getBoundingClientRect().width,
+              surfaceWidth: surface.getBoundingClientRect().width,
+              toggleLeft: document.getElementById('sidebar-toggle').getBoundingClientRect().left,
+              navIconLeft: document.querySelector('.nav-link .nav-icon').getBoundingClientRect().left,
               themeTop: document.getElementById('theme-trigger').getBoundingClientRect().top,
               settingsTriggerTop: document.getElementById('settings-trigger').getBoundingClientRect().top,
               footerTop: document.querySelector('.sidebar-footer').getBoundingClientRect().top,
@@ -239,120 +246,153 @@ try {
         });
         assert.equal(samples.state, expectedState);
         const end = samples.points[samples.points.length - 1];
-        const minThemeTop = Math.min(start.themeTop, end.themeTop) - 0.5;
-        const maxThemeTop = Math.max(start.themeTop, end.themeTop) + 0.5;
         const widthSpan = Math.abs(end.sidebarWidth - start.sidebarWidth);
         const progress60 = Math.abs(samples.points[1].sidebarWidth - start.sidebarWidth) / widthSpan;
         assert.ok(progress60 > 0.02 && progress60 < 0.5, `${locale}/${expectedState}: sidebar transition should ease smoothly rather than snapping (${Math.round(progress60 * 100)}% at 60ms)`);
         for (const point of samples.points) {
-          assert.ok(point.themeTop >= minThemeTop && point.themeTop <= maxThemeTop, `${locale}/${expectedState}/${point.ms}ms: theme trigger jumped vertically: ${JSON.stringify(samples.points)}`);
+          assert.ok(Math.abs(point.surfaceWidth - point.sidebarWidth) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: drawer and layout slot drifted out of lockstep`);
+          assert.ok(Math.abs(point.toggleLeft - start.toggleLeft) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: toggle button shifted horizontally`);
+          assert.ok(Math.abs(point.navIconLeft - start.navIconLeft) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: nav icon shifted horizontally`);
+          assert.ok(Math.abs(point.themeTop - start.themeTop) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: theme trigger shifted vertically: ${JSON.stringify(samples.points)}`);
           assert.ok(Math.abs(point.settingsTriggerTop - start.settingsTriggerTop) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: settings trigger shifted vertically`);
           assert.ok(Math.abs(point.footerTop - start.footerTop) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: sidebar footer shifted vertically`);
           assert.ok(Math.abs(point.footerLabelHeight - start.footerLabelHeight) <= 0.5, `${locale}/${expectedState}/${point.ms}ms: footer label wrapped during transition`);
         }
       }
       await settleSidebar();
-      // Collapsed rail must rely solely on custom bubbles with no native title attributes.
+      // Collapsed rail must keep no native title attributes.
       const collapsedTitles = await localizedPage.evaluate(() => [...document.querySelectorAll('#sidebar [title]')].map(el => el.id || el.className));
       assert.deepEqual(collapsedTitles, [], `${locale}: collapsed sidebar must not keep native title attributes`);
       for (const height of [800, 600]) {
         await localizedPage.setViewportSize({ width: 1280, height });
-        await localizedPage.mouse.move(600, 200);
+        await localizedPage.mouse.move(640, 200);
+        await localizedPage.waitForFunction(() => document.documentElement.dataset.sidebarPeek !== 'true');
         await settleSidebar();
         const before = await localizedPage.evaluate(() => {
           const navLinks = document.querySelectorAll('.nav-link');
           const lastNav = navLinks[navLinks.length - 1].getBoundingClientRect();
-          const themeRect = document.querySelector('#theme-trigger').getBoundingClientRect();
           const settingRect = document.querySelector('#settings-trigger').getBoundingClientRect();
+          const themeRect = document.querySelector('#theme-trigger').getBoundingClientRect();
+          const pageRect = document.querySelector('.page-shell').getBoundingClientRect();
           return {
+            sidebarWidth: Math.round(document.getElementById('sidebar').getBoundingClientRect().width),
+            surfaceWidth: Math.round(document.querySelector('.sidebar-surface').getBoundingClientRect().width),
+            pageLeft: Math.round(pageRect.left),
+            pageWidth: Math.round(pageRect.width),
             navBottom: Math.round(lastNav.bottom),
-            themeTop: Math.round(themeRect.top),
-            themeHeight: Math.round(themeRect.height),
             settingTop: Math.round(settingRect.top),
             settingHeight: Math.round(settingRect.height),
+            themeTop: Math.round(themeRect.top),
           };
         });
-        assert.ok(before.themeTop >= before.navBottom, `${locale}/${height}: collapsed nav overlaps theme trigger: ${JSON.stringify(before)}`);
+        assert.equal(before.sidebarWidth, 64, `${locale}/${height}: collapsed rail width should be 64px`);
+        assert.equal(before.surfaceWidth, 64, `${locale}/${height}: collapsed surface width should be 64px`);
+        assert.ok(before.settingTop >= before.navBottom, `${locale}/${height}: collapsed nav overlaps settings: ${JSON.stringify(before)}`);
         assert.ok(before.settingHeight <= 40, `${locale}/${height}: collapsed setting trigger height bloated: ${JSON.stringify(before)}`);
-        for (const [triggerSelector, tooltipSelector] of [['#theme-trigger', '.theme-trigger-copy'], ['#settings-trigger', '.settings-trigger-copy']]) {
-          const box = await localizedPage.locator(triggerSelector).boundingBox();
-          await localizedPage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-          await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-          const after = await localizedPage.evaluate(({ triggerSelector, tooltipSelector }) => {
-            const trigger = document.querySelector(triggerSelector);
-            const tooltip = trigger.querySelector(tooltipSelector);
-            const themeRect = document.querySelector('#theme-trigger').getBoundingClientRect();
-            const settingRect = document.querySelector('#settings-trigger').getBoundingClientRect();
-            const tipRect = tooltip.getBoundingClientRect();
-            return {
-              hovered: trigger.matches(':hover'),
-              themeTop: Math.round(themeRect.top),
-              themeHeight: Math.round(themeRect.height),
-              settingTop: Math.round(settingRect.top),
-              settingHeight: Math.round(settingRect.height),
-              tipLeft: tipRect.left,
-              tipRight: tipRect.right,
-              tipWidth: tipRect.width,
-              childrenFit: [...tooltip.children].every(child => {
-                const r = child.getBoundingClientRect();
-                return r.width > 0 && child.scrollWidth <= Math.ceil(r.width) + 1;
-              }),
-            };
-          }, { triggerSelector, tooltipSelector });
-          assert.equal(after.hovered, true, `${locale}/${height}/${triggerSelector}: hover must stay stable`);
-          assert.deepEqual(
-            [after.themeTop, after.themeHeight, after.settingTop, after.settingHeight],
-            [before.themeTop, before.themeHeight, before.settingTop, before.settingHeight],
-            `${locale}/${height}/${triggerSelector}: hover must not shift collapsed sidebar layout`,
-          );
-          assert.ok(after.tipWidth > 30 && after.tipLeft >= 0 && after.tipRight <= 1280 && after.childrenFit, `${locale}/${height}/${triggerSelector}: tooltip must be visible and unclipped: ${JSON.stringify(after)}`);
-        }
-        // Clicking settings trigger in collapsed mode must open a visible, interactive popover within the viewport.
-        await localizedPage.locator('#settings-trigger').click();
-        await localizedPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        const popover = await localizedPage.evaluate(() => {
-          const trigger = document.querySelector('#settings-trigger');
-          const panel = document.querySelector('#settings-panel');
-          const toggle = document.querySelector('#auto-format-pages');
-          const panelRect = panel.getBoundingClientRect();
-          const toggleRect = toggle.getBoundingClientRect();
-          const tipStyle = getComputedStyle(trigger.querySelector('.settings-trigger-copy'));
+
+        // Hovering the toggle button in collapsed mode must NOT trigger hover-peek, and must show its tooltip cleanly.
+        const toggleBox = await localizedPage.locator('#sidebar-toggle').boundingBox();
+        await localizedPage.mouse.move(toggleBox.x + toggleBox.width / 2, toggleBox.y + toggleBox.height / 2);
+        await localizedPage.waitForTimeout(160);
+        const toggleHover = await localizedPage.evaluate(() => {
+          const tip = document.querySelector('.sidebar-toggle-label').getBoundingClientRect();
           return {
-            expanded: trigger.getAttribute('aria-expanded'),
-            open: panel.dataset.open,
-            focused: document.activeElement === toggle,
-            tipHidden: tipStyle.visibility === 'hidden' || tipStyle.opacity === '0',
-            panelVisible: panelRect.width > 180 && panelRect.height > 60 && panelRect.top >= 0 && panelRect.bottom <= innerHeight && panelRect.left >= 0 && panelRect.right <= innerWidth,
-            toggleVisible: toggleRect.width > 150 && toggleRect.height >= 30,
+            peek: document.documentElement.dataset.sidebarPeek || null,
+            surfaceWidth: Math.round(document.querySelector('.sidebar-surface').getBoundingClientRect().width),
+            tipWidth: tip.width,
+            tipLeft: tip.left,
+            tipRight: tip.right,
+            tipBottom: tip.bottom,
           };
         });
-        assert.equal(popover.expanded, 'true', `${locale}/${height}: settings trigger must report expanded`);
-        assert.equal(popover.open, 'true', `${locale}/${height}: settings panel must open`);
-        assert.equal(popover.focused, true, `${locale}/${height}: settings popover must move focus to switch`);
-        assert.equal(popover.tipHidden, true, `${locale}/${height}: settings hover bubble must hide while popover is open`);
-        assert.equal(popover.panelVisible && popover.toggleVisible, true, `${locale}/${height}: settings popover must fit cleanly: ${JSON.stringify(popover)}`);
-        await localizedPage.keyboard.press('Escape');
-        const closed = await localizedPage.evaluate(() => {
-          const panel = document.querySelector('#settings-panel');
-          const style = getComputedStyle(panel);
+        assert.equal(toggleHover.peek, null, `${locale}/${height}: hovering toggle must not trigger hover-peek`);
+        assert.equal(toggleHover.surfaceWidth, 64, `${locale}/${height}: surface must remain collapsed on toggle hover`);
+        assert.ok(toggleHover.tipWidth > 30 && toggleHover.tipLeft >= 0 && toggleHover.tipRight <= 1280, `${locale}/${height}: toggle tooltip must fit viewport: ${JSON.stringify(toggleHover)}`);
+
+        // Moving into the sidebar body must hover-expand as a floating overlay with zero workspace layout shift.
+        const navBox = await localizedPage.locator('.nav-link').nth(1).boundingBox();
+        await localizedPage.mouse.move(navBox.x + navBox.width / 2, navBox.y + navBox.height / 2);
+        await localizedPage.waitForFunction(() => document.documentElement.dataset.sidebarPeek === 'true');
+        await settleSidebar();
+        const peeking = await localizedPage.evaluate(() => {
+          const surface = document.querySelector('.sidebar-surface');
+          const surfaceRect = surface.getBoundingClientRect();
+          const pageRect = document.querySelector('.page-shell').getBoundingClientRect();
+          const autoToggleRect = document.querySelector('#auto-format-pages').getBoundingClientRect();
+          const themeRect = document.querySelector('#theme-trigger').getBoundingClientRect();
           return {
-            expanded: document.querySelector('#settings-trigger').getAttribute('aria-expanded'),
-            themeTop: Math.round(document.querySelector('#theme-trigger').getBoundingClientRect().top),
-            panelOpacity: parseFloat(style.opacity),
-            panelVisibility: style.visibility,
-            panelAnimations: panel.getAnimations().length,
+            state: document.documentElement.dataset.sidebar,
+            peek: document.documentElement.dataset.sidebarPeek,
+            sidebarWidth: Math.round(document.getElementById('sidebar').getBoundingClientRect().width),
+            surfaceWidth: Math.round(surfaceRect.width),
+            surfaceLeft: Math.round(surfaceRect.left),
+            surfaceRight: Math.round(surfaceRect.right),
+            shadow: getComputedStyle(surface).boxShadow,
+            pageLeft: Math.round(pageRect.left),
+            pageWidth: Math.round(pageRect.width),
+            themeTop: Math.round(themeRect.top),
+            autoToggleVisible: autoToggleRect.width > 150 && autoToggleRect.height >= 30,
           };
         });
-        assert.deepEqual(
-          closed,
-          { expanded: 'false', themeTop: before.themeTop, panelOpacity: 0, panelVisibility: 'hidden', panelAnimations: 0 },
-          `${locale}/${height}: closing settings popover must not shift layout or ghost inside the rail`,
-        );
+        assert.equal(peeking.state, 'collapsed', `${locale}/${height}: hover-peek must keep persistent collapsed state`);
+        assert.equal(peeking.peek, 'true', `${locale}/${height}: hover-peek should activate`);
+        assert.equal(peeking.sidebarWidth, 64, `${locale}/${height}: outer layout rail must stay 64px during hover-peek`);
+        assert.equal(peeking.surfaceWidth, 224, `${locale}/${height}: overlay surface must expand to 224px during hover-peek`);
+        assert.equal(peeking.pageLeft, before.pageLeft, `${locale}/${height}: workspace left shifted during hover-peek`);
+        assert.equal(peeking.pageWidth, before.pageWidth, `${locale}/${height}: workspace width shifted during hover-peek`);
+        assert.equal(peeking.themeTop, before.themeTop, `${locale}/${height}: theme trigger shifted vertically during hover-peek`);
+        assert.equal(peeking.autoToggleVisible, true, `${locale}/${height}: inline settings switch must be visible during hover-peek`);
+        assert.notEqual(peeking.shadow, 'none', `${locale}/${height}: hover-peek overlay must display elevation shadow`);
+
+        // Moving cursor over the overflowing expanded overlay area (past 64px rail) must keep hover-peek open.
+        const overflowX = locale === 'ar' ? peeking.surfaceLeft + 40 : peeking.surfaceRight - 40;
+        await localizedPage.mouse.move(overflowX, navBox.y + navBox.height / 2);
+        await localizedPage.waitForTimeout(180);
+        assert.equal(await localizedPage.evaluate(() => document.documentElement.dataset.sidebarPeek), 'true', `${locale}/${height}: hover-peek must stay open over overflowing drawer area`);
+
+        // Opening the theme popover during hover-peek must keep peek open and allow choosing a theme cleanly.
+        await localizedPage.locator('#theme-trigger').click();
+        const themeMenuVisible = await localizedPage.locator('#theme-switch').evaluate((menu) => {
+          const box = menu.getBoundingClientRect();
+          return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+        });
+        assert.equal(themeMenuVisible, true, `${locale}/${height}: theme popover must fit viewport during hover-peek`);
+        await localizedPage.locator('[data-theme-option="normal"]').click();
+        await theme(localizedPage, 'normal');
+
+        // Leaving the sidebar into the workspace must collapse hover-peek back to 64px without shifting the workspace.
+        await localizedPage.mouse.move(640, 200);
+        await localizedPage.waitForFunction(() => document.documentElement.dataset.sidebarPeek !== 'true');
+        await settleSidebar();
+        const afterLeave = await localizedPage.evaluate(() => {
+          const pageRect = document.querySelector('.page-shell').getBoundingClientRect();
+          return {
+            surfaceWidth: Math.round(document.querySelector('.sidebar-surface').getBoundingClientRect().width),
+            pageLeft: Math.round(pageRect.left),
+            pageWidth: Math.round(pageRect.width),
+          };
+        });
+        assert.deepEqual(afterLeave, { surfaceWidth: 64, pageLeft: before.pageLeft, pageWidth: before.pageWidth }, `${locale}/${height}: leaving hover-peek must collapse cleanly with zero workspace shift`);
       }
+
+      // Clicking toggle while hover-peeking must pin sidebar expanded; clicking again must collapse and stay collapsed on toggle.
+      const navBox = await localizedPage.locator('.nav-link').nth(1).boundingBox();
+      await localizedPage.mouse.move(navBox.x + navBox.width / 2, navBox.y + navBox.height / 2);
+      await localizedPage.waitForFunction(() => document.documentElement.dataset.sidebarPeek === 'true');
+      const toggleBox = await localizedPage.locator('#sidebar-toggle').boundingBox();
+      await localizedPage.mouse.move(toggleBox.x + toggleBox.width / 2, toggleBox.y + toggleBox.height / 2);
+      await localizedPage.mouse.click(toggleBox.x + toggleBox.width / 2, toggleBox.y + toggleBox.height / 2);
+      await settleSidebar();
+      assert.equal(await localizedPage.evaluate(() => document.documentElement.dataset.sidebar), 'expanded', `${locale}: clicking toggle while peeking must pin expanded`);
+      assert.equal(await localizedPage.evaluate(() => document.documentElement.dataset.sidebarPeek || null), null, `${locale}: pinning expanded must clear peek`);
+      await localizedPage.mouse.click(toggleBox.x + toggleBox.width / 2, toggleBox.y + toggleBox.height / 2);
+      await localizedPage.waitForTimeout(300);
+      assert.equal(await localizedPage.evaluate(() => document.documentElement.dataset.sidebar), 'collapsed', `${locale}: clicking toggle again must collapse`);
+      assert.equal(await localizedPage.evaluate(() => document.documentElement.dataset.sidebarPeek || null), null, `${locale}: cursor staying on toggle after collapse must not re-open peek`);
     }
     await localized.close();
   }
-  results.push(`${locales.length} locales at desktop, 1280x500, tablet and 320px: theme labels translated, visible and contained; collapsed sidebar hover tooltips stay stable without layout shift`);
+  results.push(`${locales.length} locales at desktop, 1280x500, tablet and 320px: theme labels translated, visible and contained; Gmail-style sidebar collapse, hover-peek overlay and pin transitions stay stable without layout shift`);
 
   const viewerPage = await open(context, 'viewer');
   for (const mode of modes) {
