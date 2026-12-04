@@ -1,8 +1,8 @@
 import { formatJson, parseJsonPreservingNumberLiterals, collectNumberLiterals } from '../core/json.js';
 import { convertLenientJson } from '../core/lenient-json.js';
-import { emitYaml } from '../core/yaml-emit.js';
+import { emitYaml, tryJsonToYaml } from '../core/yaml-emit.js';
 import { yamlToJson, yamlToProperties } from '../core/yaml-to-json.js';
-import { emitProperties, propertiesToJson, propertiesToYaml } from '../core/properties.js';
+import { emitProperties, propertiesToJson, propertiesToYaml, tryJsonToProperties } from '../core/properties.js';
 import { escapeJsonString, unescapeJsonString } from '../core/escape.js';
 import { searchData } from '../core/search.js';
 import { diffData } from '../core/structural-diff.js';
@@ -198,6 +198,10 @@ export function createTaskHandler() {
       case 'unescape':
         return { text: unescapeJsonString(text) };
       case 'toYaml': {
+        retainSearch(undefined, null, null, false);
+        document = null;
+        const fast = tryJsonToYaml(text);
+        if (fast !== null) return { text: fast, lenient: false };
         const { data, numberLiterals, lenient } = parseWithLenientFallback(
           text,
           options.strict === true,
@@ -206,8 +210,6 @@ export function createTaskHandler() {
             lenient: usedLenient,
           }),
         );
-        retainSearch(undefined, null, null, false);
-        document = null;
         return { text: emitYaml(data, { numberLiterals }), lenient };
       }
       case 'fromYaml': {
@@ -226,6 +228,10 @@ export function createTaskHandler() {
         return propertiesToJson(text, { indent, inferTypes: options.inferTypes !== false });
       }
       case 'jsonToProperties': {
+        retainSearch(undefined, null, null, false);
+        document = null;
+        const fast = tryJsonToProperties(text);
+        if (fast !== null) return { text: fast, lenient: false };
         const { data, numberLiterals, lenient } = parseWithLenientFallback(
           text,
           options.strict === true,
@@ -234,8 +240,6 @@ export function createTaskHandler() {
             lenient: usedLenient,
           }),
         );
-        retainSearch(undefined, null, null, false);
-        document = null;
         return { text: emitProperties(data, { numberLiterals }), lenient };
       }
       case 'yamlToProperties': {

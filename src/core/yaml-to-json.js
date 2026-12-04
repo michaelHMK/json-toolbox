@@ -25,6 +25,7 @@ const ALLOWED_TAGS = new Set([
 function exceedsUtf8Bytes(str, maxBytes) {
   if (str.length > maxBytes) return true;
   if (str.length <= Math.floor(maxBytes / 3)) return false;
+  if (!/[^\x00-\x7f]/.test(str)) return false;
   let bytes = 0;
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);

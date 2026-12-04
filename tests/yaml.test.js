@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { emitYaml } from '../src/core/yaml-emit.js';
+import { emitYaml, tryJsonToYaml } from '../src/core/yaml-emit.js';
 import { yamlToJson, yamlToProperties, YAML_MAX_INPUT_BYTES } from '../src/core/yaml-to-json.js';
 import { emitProperties } from '../src/core/properties.js';
 import { parseJsonPreservingNumberLiterals } from '../src/core/json.js';
@@ -373,6 +373,47 @@ test('yamlToJson and yamlToProperties handle block/edge constructs, duplicate ke
   // Duplicate keys fail with INVALID_YAML on both fast path and fallback path (with anchor/directive)
   for (const dup of ['a: 1\na: 2\n', '%YAML 1.2\n---\na: 1\na: 2\n']) {
     assert.throws(() => yamlToJson(dup), (err) => err.code === 'INVALID_YAML' && err.column === 1);
+  }
+});
+
+test('tryJsonToYaml matches emitYaml across wide upgrades, long keys, >16 keys and bails out safely', () => {
+  const fastPathCases = [
+    // Pure-ASCII JSON with \uXXXX decoding to non-ASCII (upgrades Uint8Array -> Uint16Array mid-stream)
+    '{"ascii":"plain","cjk":"\\u4e2d\\u6587","\\u65e5\\u672c":"\\u8a9e","tail":"ok"}',
+    // Lone surrogates and valid surrogate pairs
+    '{"high":"\\ud800","low":"\\udfff","pair":"\\ud83d\\ude80"}',
+    // >16 keys in one object (promotes Int32Array key ranges to Set)
+    JSON.stringify(Object.fromEntries(Array.from({ length: 24 }, (_, idx) => [`k${idx}`, idx]))),
+    // Explicit >1024-char keys (plain, control-expanded, and inline-first inside sequence)
+    JSON.stringify({ ['k'.repeat(1025)]: 1, ['\x01'.repeat(200)]: 2 }),
+    JSON.stringify([{ ['k'.repeat(1025)]: 1, b: 2 }, { ['\x01'.repeat(200)]: 3, c: 4 }]),
+    // Block scalars, reserved YAML strings, empty containers, precision numbers
+    '{"block":"line1\\nline2\\n","yes":"NO","num":9007199254740993,"dec":1.20,"neg":-0,"empty":{},"arr":[]}',
+    // Scalar roots
+    '"line1\\nline2"',
+    '"\\u4e2d"',
+    '1e500',
+  ];
+
+  for (const src of fastPathCases) {
+    const fast = tryJsonToYaml(src);
+    assert.notEqual(fast, null, `Expected fast path hit for: ${src.slice(0, 80)}`);
+    const { data, numberLiterals } = parseJsonPreservingNumberLiterals(src);
+    assert.equal(fast, emitYaml(data, { numberLiterals }));
+  }
+
+  // Conservative bailouts: duplicate plain/escaped keys, array-index keys, lenient/invalid JSON
+  for (const bailout of [
+    '{"a":1,"b":2,"a":3}',
+    '{"a":1,"\\u0061":2}',
+    '{"b":1,"0":2}',
+    '{"b":1,"\\u0030":2}',
+    '{unquoted: 1}',
+    '{"a": 1,}',
+    'truefoo',
+    '',
+  ]) {
+    assert.equal(tryJsonToYaml(bailout), null, `Expected bailout for: ${bailout}`);
   }
 });
 
