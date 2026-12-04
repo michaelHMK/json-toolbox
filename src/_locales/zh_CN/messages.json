@@ -612,7 +612,7 @@
     "message": "用 JSON 工具箱打开选中文本"
   },
   "errSelectionTooLarge": {
-    "message": "选中文本超过 10 MB 传输限制，请改用复制粘贴或文件导入。"
+    "message": "选中文本超过 50 MiB 传输限制，请改用复制粘贴或文件导入。"
   },
   "errImportExpired": {
     "message": "导入的选中内容已过期或已被使用。"
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "内容超过 10 MB 传递上限，请改为复制粘贴或导入文件。"
+    "message": "内容超过 50 MiB 传递上限，请改为复制粘贴或导入文件。"
   },
   "errYamlInputTooLarge": {
     "message": "YAML 输入超过 10 MiB 转换上限。"
@@ -737,7 +737,7 @@
     "message": "数组下标超过支持上限（10,000）。"
   },
   "errPropertiesInputTooLarge": {
-    "message": "Properties 输入超过 10 MiB 转换上限。"
+    "message": "Properties 输入超过 50 MiB 转换上限。"
   },
   "errPropertiesNonContainer": {
     "message": "转换为 Properties 时顶层必须是对象或数组。"

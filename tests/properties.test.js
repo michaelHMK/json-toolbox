@@ -56,10 +56,14 @@ test('parseProperties builds nested objects, arrays, escaped dots, bracket keys 
     'clusters[0].host = 10.0.0.1',
     'clusters[0].port = 6379',
     'clusters.[2].host = 10.0.0.3',
+    'clusters[1].host = 10.0.0.2',
+    'sparse[2] = tail',
+    'sparse[1].nested = ok',
     'matrix[0][1] = 42',
     'errors.404 = Not Found',
     'errors.500 = Server Error',
     'literal\\[0\\] = not-an-array',
+    'nonNumeric[10001abc] = key-not-index',
     'constructor.name = custom',
     'toString = safe',
     '__proto__.polluted = true',
@@ -76,10 +80,12 @@ test('parseProperties builds nested objects, arrays, escaped dots, bracket keys 
       'com.example.app': 'INFO',
     },
   });
-  assert.deepEqual(data.clusters, [{ host: '10.0.0.1', port: 6379 }, null, { host: '10.0.0.3' }]);
+  assert.deepEqual(data.clusters, [{ host: '10.0.0.1', port: 6379 }, { host: '10.0.0.2' }, { host: '10.0.0.3' }]);
+  assert.deepEqual(data.sparse, [null, { nested: 'ok' }, 'tail']);
   assert.deepEqual(data.matrix, [[null, 42]]);
   assert.deepEqual(data.errors, { 404: 'Not Found', 500: 'Server Error' });
   assert.equal(data['literal[0]'], 'not-an-array');
+  assert.deepEqual(data.nonNumeric, { '10001abc': 'key-not-index' });
   assert.deepEqual(data.constructor, { name: 'custom' });
   assert.equal(data.toString, 'safe');
   assert.deepEqual(data['__proto__'], { polluted: true });
@@ -198,7 +204,7 @@ test('parseProperties reports precise line/column errors for syntax, conflicts, 
     );
   }
 
-  assert.equal(PROPERTIES_MAX_INPUT_BYTES, 10 * 1024 * 1024);
+  assert.equal(PROPERTIES_MAX_INPUT_BYTES, 50 * 1024 * 1024);
   assert.throws(
     () => parseProperties('a=' + 'x'.repeat(120), { maxInputBytes: 64 }),
     (err) => err.code === 'PROPERTIES_INPUT_TOO_LARGE',

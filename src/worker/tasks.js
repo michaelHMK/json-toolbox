@@ -1,7 +1,7 @@
 import { formatJson, parseJsonPreservingNumberLiterals, collectNumberLiterals } from '../core/json.js';
 import { convertLenientJson } from '../core/lenient-json.js';
 import { emitYaml } from '../core/yaml-emit.js';
-import { yamlToJson } from '../core/yaml-to-json.js';
+import { yamlToJson, yamlToProperties } from '../core/yaml-to-json.js';
 import { emitProperties, propertiesToJson, propertiesToYaml } from '../core/properties.js';
 import { escapeJsonString, unescapeJsonString } from '../core/escape.js';
 import { searchData } from '../core/search.js';
@@ -241,16 +241,7 @@ export function createTaskHandler() {
       case 'yamlToProperties': {
         retainSearch(undefined, null, null, false);
         document = null;
-        const converted = yamlToJson(text, { indent: null });
-        if (converted.documentCount === 0) {
-          return { text: '', multiDocument: false, documentCount: 0 };
-        }
-        const { data, numberLiterals } = parseJsonPreservingNumberLiterals(converted.text);
-        return {
-          text: emitProperties(data, { numberLiterals }),
-          multiDocument: converted.multiDocument,
-          documentCount: converted.documentCount,
-        };
+        return yamlToProperties(text);
       }
       case 'search':
         if (lastData === undefined) throw taskError('SEARCH_NOT_READY', 'Parse JSON before searching');

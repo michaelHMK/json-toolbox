@@ -284,7 +284,7 @@ test('merged Escape/Unescape page toggles mode, swaps in place, and cancels stal
   assert.equal(pendingPage.get('input').value, 'abc');
 });
 
-test('YAML and Properties inputs enforce 10 MiB cap on import and on oversized in-place direction swap', async () => {
+test('YAML and Properties inputs enforce their caps on import and on oversized in-place direction swap', async () => {
   const yamlInputPage = setup('fromYaml');
   assert.equal(yamlInputPage.getImportOptions().maxSize, YAML_MAX_INPUT_BYTES);
   const propsInputPage = setup('propertiesToYaml');

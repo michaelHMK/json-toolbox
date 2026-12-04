@@ -612,7 +612,7 @@
     "message": "Otwórz zaznaczenie w JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "Zaznaczony tekst przekracza limit przesyłu 10 MB. Użyj kopiuj/wklej lub zaimportuj plik."
+    "message": "Zaznaczony tekst przekracza limit przesyłu 50 MiB. Użyj kopiuj/wklej lub zaimportuj plik."
   },
   "errImportExpired": {
     "message": "Zaimportowane zaznaczenie wygasło lub nie jest już dostępne."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "Zawartość przekracza limit transferu 10 MB. Skopiuj i wklej tekst albo zaimportuj plik."
+    "message": "Zawartość przekracza limit transferu 50 MiB. Skopiuj i wklej tekst albo zaimportuj plik."
   },
   "errYamlInputTooLarge": {
     "message": "Dane wejściowe YAML przekraczają limit konwersji 10 MiB."
@@ -737,7 +737,7 @@
     "message": "Indeks tablicy przekracza obsługiwany limit (10 000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Dane wejściowe Properties przekraczają limit konwersji 10 MiB."
+    "message": "Dane wejściowe Properties przekraczają limit konwersji 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "Wynik Properties wymaga obiektu lub tablicy na najwyższym poziomie."

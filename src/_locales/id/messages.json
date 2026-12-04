@@ -612,7 +612,7 @@
     "message": "Buka teks terpilih di JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "Teks terpilih melebihi batas transfer 10 MB. Salin dan tempel atau impor file sebagai gantinya."
+    "message": "Teks terpilih melebihi batas transfer 50 MiB. Salin dan tempel atau impor file sebagai gantinya."
   },
   "errImportExpired": {
     "message": "Pilihan yang diimpor telah kedaluwarsa atau tidak lagi tersedia."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "Konten melebihi batas transfer 10 MB. Salin dan tempel atau impor sebagai file."
+    "message": "Konten melebihi batas transfer 50 MiB. Salin dan tempel atau impor sebagai file."
   },
   "errYamlInputTooLarge": {
     "message": "Input YAML melebihi batas konversi 10 MiB."
@@ -737,7 +737,7 @@
     "message": "Indeks array melebihi batas yang didukung (10.000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Input Properties melebihi batas konversi 10 MiB."
+    "message": "Input Properties melebihi batas konversi 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "Output Properties memerlukan objek atau array di tingkat atas."

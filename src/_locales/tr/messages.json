@@ -612,7 +612,7 @@
     "message": "Seçimi JSON Toolbox ile aç"
   },
   "errSelectionTooLarge": {
-    "message": "Seçilen metin 10 MB aktarım sınırını aşıyor. Kopyalayıp yapıştırın veya dosya içe aktarın."
+    "message": "Seçilen metin 50 MiB aktarım sınırını aşıyor. Kopyalayıp yapıştırın veya dosya içe aktarın."
   },
   "errImportExpired": {
     "message": "İçe aktarılan seçimin süresi doldu veya artık kullanılamıyor."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "İçerik 10 MB aktarım sınırını aşıyor. Kopyalayıp yapıştırın veya dosya içe aktarın."
+    "message": "İçerik 50 MiB aktarım sınırını aşıyor. Kopyalayıp yapıştırın veya dosya içe aktarın."
   },
   "errYamlInputTooLarge": {
     "message": "YAML girdisi 10 MiB dönüştürme sınırını aşıyor."
@@ -737,7 +737,7 @@
     "message": "Dizi dizini desteklenen sınırı (10.000) aşıyor."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Properties girdisi 10 MiB dönüştürme sınırını aşıyor."
+    "message": "Properties girdisi 50 MiB dönüştürme sınırını aşıyor."
   },
   "errPropertiesNonContainer": {
     "message": "Properties çıktısı üst düzey bir nesne veya dizi gerektirir."

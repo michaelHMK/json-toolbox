@@ -612,7 +612,7 @@
     "message": "Deschide selecția în JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "Textul selectat depășește limita de transfer de 10 MB. Copiază și lipește sau importă un fișier."
+    "message": "Textul selectat depășește limita de transfer de 50 MiB. Copiază și lipește sau importă un fișier."
   },
   "errImportExpired": {
     "message": "Selecția importată a expirat sau nu mai este disponibilă."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "Conținutul depășește limita de transfer de 10 MB. Copiază-l și lipește-l sau importă un fișier."
+    "message": "Conținutul depășește limita de transfer de 50 MiB. Copiază-l și lipește-l sau importă un fișier."
   },
   "errYamlInputTooLarge": {
     "message": "Intrarea YAML depășește limita de conversie de 10 MiB."
@@ -737,7 +737,7 @@
     "message": "Indexul matricei depășește limita acceptată (10.000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Intrarea Properties depășește limita de conversie de 10 MiB."
+    "message": "Intrarea Properties depășește limita de conversie de 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "Ieșirea Properties necesită un obiect sau o matrice la nivelul rădăcină."

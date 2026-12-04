@@ -184,6 +184,87 @@ test('formatter consumes one-time selection token from chrome.storage.session an
   assert.match(page.get('status').textContent, /statusSelectionNormalized/);
 });
 
+test('formatter claims a selection beyond the session quota from the service worker', async () => {
+  const worker = createSessionWorker();
+  // Chunked port transfer (primary path in Chromium)
+  let portDisconnected = false;
+  const portPosted = [];
+  const portPage = loadPage('formatter', {
+    createTaskRunner: worker.createRunner,
+    expose: '{ state, getStatus: () => statusEl.textContent }',
+    search: '?import=chunked1',
+    pathname: '/formatter.html',
+    chrome: {
+      storage: { session: { async get() { return {}; }, async remove() {} } },
+      runtime: {
+        connect({ name }) {
+          assert.equal(name, 'json-toolbox-transfer');
+          const onMsg = [];
+          return {
+            onMessage: { addListener: (fn) => onMsg.push(fn) },
+            onDisconnect: { addListener: () => {} },
+            disconnect() { portDisconnected = true; },
+            postMessage(msg) {
+              portPosted.push(msg);
+              if (msg.type === 'CLAIM') {
+                onMsg.forEach((fn) => fn({ type: 'CHUNK', chunk: '{a: ' }));
+                onMsg.forEach((fn) => fn({ type: 'CHUNK', chunk: '1,}' }));
+                onMsg.forEach((fn) => fn({ type: 'END', normalized: true }));
+              }
+            },
+          };
+        },
+      },
+    },
+  });
+  await settle();
+  await settle();
+  assert.deepEqual(structuredClone(portPosted), [{ type: 'CLAIM', token: 'chunked1' }]);
+  assert.equal(portDisconnected, true);
+  assert.equal(portPage.state.outputText, '{\n  "a": 1\n}');
+  assert.match(portPage.get('status').textContent, /statusSelectionNormalized/);
+
+  // sendMessage fallback when runtime.connect is unavailable
+  const requests = [];
+  const page = loadPage('formatter', {
+    createTaskRunner: worker.createRunner,
+    expose: '{ state }',
+    search: '?import=big1',
+    pathname: '/formatter.html',
+    chrome: {
+      storage: {
+        session: {
+          async get() { return {}; },
+          async remove() {},
+        },
+      },
+      runtime: {
+        async sendMessage(message) {
+          requests.push(message);
+          return { ok: true, entry: { text: '{a: 1,}', normalized: false } };
+        },
+      },
+    },
+  });
+  await settle();
+  await settle();
+  assert.deepEqual(structuredClone(requests), [{ type: 'TAKE_TRANSFER', token: 'big1' }]);
+  assert.equal(page.state.outputText, '{\n  "a": 1\n}');
+
+  const unreachable = loadPage('formatter', {
+    createTaskRunner: worker.createRunner,
+    expose: '{ state }',
+    search: '?import=gone',
+    pathname: '/formatter.html',
+    chrome: {
+      storage: { session: { async get() { return {}; }, async remove() {} } },
+      runtime: { async sendMessage() { throw new Error('Could not establish connection'); } },
+    },
+  });
+  await settle();
+  assert.equal(unreachable.get('error').textContent, 'errImportExpired');
+});
+
 test('formatter reports expired or oversized selection import URL parameters', async () => {
   const worker = createSessionWorker();
   const expired = loadPage('formatter', {

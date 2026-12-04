@@ -451,6 +451,53 @@ textInput.bindEvents({
 });
 
 const SELECTION_PREFIX = 'selection:';
+const TRANSFER_PORT_NAME = 'json-toolbox-transfer';
+
+function claimPendingTransfer(token) {
+  if (typeof chrome === 'undefined') return Promise.resolve(null);
+  if (chrome.runtime?.connect) {
+    return new Promise((resolve) => {
+      let port;
+      try {
+        port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
+      } catch {
+        resolve(null);
+        return;
+      }
+      const chunks = [];
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        try { port.disconnect(); } catch {}
+        resolve(value);
+      };
+      port.onMessage.addListener((message) => {
+        if (message?.type === 'CHUNK' && typeof message.chunk === 'string') {
+          chunks.push(message.chunk);
+        } else if (message?.type === 'END') {
+          const text = chunks.length === 1 ? chunks[0] : chunks.join('');
+          finish({ text, normalized: Boolean(message.normalized) });
+        } else if (message?.type === 'ERROR') {
+          finish(null);
+        }
+      });
+      port.onDisconnect.addListener(() => {
+        finish(null);
+      });
+      try {
+        port.postMessage({ type: 'CLAIM', token });
+      } catch {
+        finish(null);
+      }
+    });
+  }
+  if (chrome.runtime?.sendMessage) {
+    return chrome.runtime.sendMessage({ type: 'TAKE_TRANSFER', token })
+      .then((response) => (response?.ok ? response.entry : null), () => null);
+  }
+  return Promise.resolve(null);
+}
 
 async function checkPendingImport() {
   if (typeof location === 'undefined' || !location.search) return;
@@ -471,6 +518,10 @@ async function checkPendingImport() {
     const stored = await chrome.storage.session.get(key);
     await chrome.storage.session.remove(key);
     entry = stored?.[key] ?? null;
+  }
+  if (!entry) {
+    // Handoffs beyond the 10 MiB session quota wait in the service worker's memory.
+    entry = await claimPendingTransfer(token);
   }
   if (!entry || typeof entry.text !== 'string') {
     showError(t('errImportExpired'));

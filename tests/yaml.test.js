@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { emitYaml } from '../src/core/yaml-emit.js';
-import { yamlToJson, YAML_MAX_INPUT_BYTES } from '../src/core/yaml-to-json.js';
+import { yamlToJson, yamlToProperties, YAML_MAX_INPUT_BYTES } from '../src/core/yaml-to-json.js';
+import { emitProperties } from '../src/core/properties.js';
 import { parseJsonPreservingNumberLiterals } from '../src/core/json.js';
 import { parseAllDocuments } from '../src/vendor/yaml.js';
 
@@ -305,6 +306,73 @@ test('seeded property test: random JSON -> YAML -> JSON preserves exact structur
     const yaml = emitYaml(data, { numberLiterals });
     const roundTripped = yamlToJson(yaml, { indent: null }).text;
     assert.equal(roundTripped, compactJson, `Trial ${trial} mismatch:\nJSON: ${compactJson}\nYAML:\n${yaml}`);
+    if (data !== null && typeof data === 'object') {
+      assert.equal(
+        yamlToProperties(yaml).text,
+        emitProperties(data, { numberLiterals }),
+        `Trial ${trial} Properties mismatch:\nYAML:\n${yaml}`,
+      );
+    }
+  }
+});
+
+test('yamlToJson and yamlToProperties handle block/edge constructs, duplicate keys and fallback cases consistently', () => {
+  // Same-indent sequences under mappings, nested compact sequences, trailing comments, CRLF, BOM, and block scalars
+  const structured = [
+    '\uFEFF---',
+    'service:',
+    '  tags:',
+    '  - alpha # inline comment',
+    '  - foo#bar',
+    '  matrix:',
+    '    - - 1',
+    '      - 2',
+    '  emptyObj: {}',
+    '  emptyArr: []',
+    '  nullVal:',
+    '  big: 9007199254740993',
+    '  ratio: 1.20',
+    '  country: \'NO\'',
+    '  note: |-',
+    '    line1',
+    '    line2',
+    '  ip: 10.0.0.1',
+    '"a.b": "1"',
+    '1: numKey',
+    '"1": strKey',
+  ].join('\r\n') + '\r\n';
+
+  const asJson = yamlToJson(structured, { indent: null });
+  assert.equal(asJson.documentCount, 1);
+  assert.equal(asJson.multiDocument, false);
+  assert.equal(
+    asJson.text,
+    '{"service":{"tags":["alpha","foo#bar"],"matrix":[[1,2]],"emptyObj":{},"emptyArr":[],"nullVal":null,"big":9007199254740993,"ratio":1.20,"country":"NO","note":"line1\\nline2","ip":"10.0.0.1"},"a.b":"1","1":"numKey","1":"strKey"}',
+  );
+
+  const asProps = yamlToProperties(structured);
+  assert.equal(asProps.documentCount, 1);
+  assert.match(asProps.text, /^service\.tags\[0\]=alpha$/m);
+  assert.match(asProps.text, /^service\.tags\[1\]=foo#bar$/m);
+  assert.match(asProps.text, /^service\.matrix\[0\]\[1\]=2$/m);
+  assert.match(asProps.text, /^service\.nullVal=null$/m);
+  assert.match(asProps.text, /^service\.big=9007199254740993$/m);
+  assert.match(asProps.text, /^service\.ratio=1\.20$/m);
+  assert.match(asProps.text, /^service\.note=line1\\nline2$/m);
+  assert.match(asProps.text, /^a\\\.b=1$/m);
+
+  // Conservative fallback constructs: multiline plain scalar, YAML escapes, folded scalar, flow collections, multi-doc
+  assert.equal(yamlToJson('a: hello\n  continued\n', { indent: null }).text, '{"a":"hello continued"}');
+  assert.equal(yamlToJson('a: "\\x41"\n', { indent: null }).text, '{"a":"A"}');
+  assert.equal(yamlToJson('a: >\n  hello\n  world\n', { indent: null }).text, '{"a":"hello world\\n"}');
+  assert.equal(yamlToJson('a: [1, 2]\nb: {x: 3}\n', { indent: null }).text, '{"a":[1,2],"b":{"x":3}}');
+  assert.equal(yamlToProperties('a: 1\n---\nb: 2\n').text, '[0].a=1\n[1].b=2\n');
+  assert.equal(yamlToProperties('  \n# empty\n').text, '');
+  assert.throws(() => yamlToProperties('42\n'), (err) => err.code === 'PROPERTIES_NON_CONTAINER');
+
+  // Duplicate keys fail with INVALID_YAML on both fast path and fallback path (with anchor/directive)
+  for (const dup of ['a: 1\na: 2\n', '%YAML 1.2\n---\na: 1\na: 2\n']) {
+    assert.throws(() => yamlToJson(dup), (err) => err.code === 'INVALID_YAML' && err.column === 1);
   }
 });
 

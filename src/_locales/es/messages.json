@@ -612,7 +612,7 @@
     "message": "Abrir selección en JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "El texto seleccionado supera el límite de 10 MB. Copia y pega o importa un archivo."
+    "message": "El texto seleccionado supera el límite de 50 MiB. Copia y pega o importa un archivo."
   },
   "errImportExpired": {
     "message": "El texto importado ha caducado o ya no está disponible."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "El contenido supera el límite de transferencia de 10 MB. Cópialo y pégalo o importa un archivo."
+    "message": "El contenido supera el límite de transferencia de 50 MiB. Cópialo y pégalo o importa un archivo."
   },
   "errYamlInputTooLarge": {
     "message": "La entrada YAML supera el límite de conversión de 10 MiB."
@@ -737,7 +737,7 @@
     "message": "El índice de matriz supera el límite admitido (10.000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "La entrada Properties supera el límite de conversión de 10 MiB."
+    "message": "La entrada Properties supera el límite de conversión de 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "La salida Properties requiere un objeto o una matriz en el nivel superior."

@@ -20,7 +20,67 @@ const matchInfo = $('match-info');
 const levelSelect = $('level-select');
 
 const LARGE_VIEW_THRESHOLD = 256 * 1024;
+const MAX_TRANSFER_BYTES = 50 * 1024 * 1024;
+const TRANSFER_CHUNK_SIZE = 8 * 1024 * 1024;
+const TRANSFER_PORT_NAME = 'json-toolbox-transfer';
 const utf8Decoder = new TextDecoder('utf-8');
+
+function exceedsUtf8Bytes(str, maxBytes) {
+  if (str.length > maxBytes) return true;
+  if (str.length <= Math.floor(maxBytes / 3)) return false;
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+    if (bytes > maxBytes) return true;
+  }
+  return false;
+}
+
+function sendChunkedOpen(text) {
+  return new Promise((resolve, reject) => {
+    const port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      try { port.disconnect(); } catch {}
+      fn(value);
+    };
+    port.onMessage.addListener((message) => {
+      if (message?.type === 'RESULT') finish(resolve, message);
+    });
+    port.onDisconnect.addListener(() => {
+      finish(reject, new Error('Transfer port disconnected'));
+    });
+    try {
+      for (let offset = 0; offset < text.length;) {
+        let end = Math.min(text.length, offset + TRANSFER_CHUNK_SIZE);
+        if (end < text.length) {
+          const last = text.charCodeAt(end - 1);
+          if (last >= 0xd800 && last <= 0xdbff) end++;
+        }
+        port.postMessage({ type: 'CHUNK', chunk: text.slice(offset, end) });
+        offset = end;
+      }
+      port.postMessage({ type: 'OPEN' });
+    } catch (error) {
+      finish(reject, error);
+    }
+  });
+}
 
 const state = {
   view: 'tree',
@@ -279,9 +339,15 @@ $('btn-copy').addEventListener('click', async () => {
 });
 $('btn-open-toolbox').addEventListener('click', async () => {
   if (!state.rawText) return;
-  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+  if (exceedsUtf8Bytes(state.rawText, MAX_TRANSFER_BYTES)) {
+    showError(t('errTransferTooLarge'));
+    return;
+  }
+  if (typeof chrome !== 'undefined' && (chrome.runtime?.sendMessage || chrome.runtime?.connect)) {
     try {
-      const response = await chrome.runtime.sendMessage({ type: 'OPEN_IN_FORMATTER', text: state.rawText });
+      const response = state.rawText.length > TRANSFER_CHUNK_SIZE && chrome.runtime?.connect
+        ? await sendChunkedOpen(state.rawText)
+        : await chrome.runtime.sendMessage({ type: 'OPEN_IN_FORMATTER', text: state.rawText });
       if (response && !response.ok && response.reason === 'tooLarge') {
         showError(t('errTransferTooLarge'));
       }

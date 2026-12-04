@@ -612,7 +612,7 @@
     "message": "Abrir seleção no JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "O texto selecionado excede o limite de 10 MB. Copie e cole ou importe um ficheiro."
+    "message": "O texto selecionado excede o limite de 50 MiB. Copie e cole ou importe um ficheiro."
   },
   "errImportExpired": {
     "message": "A seleção importada expirou ou já não está disponível."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "O conteúdo excede o limite de transferência de 10 MB. Copie e cole ou importe um ficheiro."
+    "message": "O conteúdo excede o limite de transferência de 50 MiB. Copie e cole ou importe um ficheiro."
   },
   "errYamlInputTooLarge": {
     "message": "A entrada YAML excede o limite de conversão de 10 MiB."
@@ -737,7 +737,7 @@
     "message": "O índice de array excede o limite suportado (10 000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "A entrada Properties excede o limite de conversão de 10 MiB."
+    "message": "A entrada Properties excede o limite de conversão de 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "A saída Properties requer um objeto ou array no nível de topo."

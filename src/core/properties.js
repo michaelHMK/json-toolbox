@@ -3,15 +3,18 @@ import { stringifyJsonData } from './json.js';
 import { errorLocationAtPosition } from './parse-error.js';
 import { emitYaml } from './yaml-emit.js';
 
-export const PROPERTIES_MAX_INPUT_BYTES = 10 * 1024 * 1024;
+export const PROPERTIES_MAX_INPUT_BYTES = 50 * 1024 * 1024;
 const MAX_OUTPUT_LENGTH = 0x1fffffe8;
 const CHUNK_FLUSH_SIZE = 65536;
 const MAX_ARRAY_INDEX = 10000;
 const MAX_PATH_DEPTH = 1000;
 const ARRAY_INDEX_RE = /^(?:0|[1-9][0-9]*)$/;
 const JSON_NUMBER_RE = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
+const UNSET_SLOT = Symbol('unset');
 
-function utf8ByteLength(str) {
+function exceedsUtf8Bytes(str, maxBytes) {
+  if (str.length > maxBytes) return true;
+  if (str.length <= Math.floor(maxBytes / 3)) return false;
   let bytes = 0;
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);
@@ -28,8 +31,9 @@ function utf8ByteLength(str) {
     } else {
       bytes += 3;
     }
+    if (bytes > maxBytes) return true;
   }
-  return bytes;
+  return false;
 }
 
 function propertiesError(text, position, code, message) {
@@ -73,13 +77,133 @@ function setOwnProperty(obj, key, value) {
   }
 }
 
-function parseKeySegments(chars, escs, positions, keyStartPos, text) {
+function parsePlainArrayIndex(text, start, end) {
+  const len = end - start;
+  if (len === 0) return -1;
+  const first = text.charCodeAt(start);
+  if (first < 48 || first > 57) return -1;
+  if (len === 1) return first - 48;
+  if (first === 48) return -1;
+  let value = first - 48;
+  for (let i = start + 1; i < end; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 48 || code > 57) return -1;
+    if (value <= MAX_ARRAY_INDEX) value = value * 10 + (code - 48);
+  }
+  return value;
+}
+
+function parsePlainKeySegments(text, keyStartPos, keyEnd, segTypes, segValues) {
+  if (keyStartPos >= keyEnd) {
+    throw propertiesError(text, keyStartPos, 'INVALID_PROPERTIES', 'Missing property key');
+  }
+
+  let segCount = 0;
+  let segStart = keyStartPos;
+  let afterBracket = false;
+  let trailingDot = false;
+
+  for (let k = keyStartPos; k < keyEnd; k++) {
+    const code = text.charCodeAt(k);
+    if (code === 46) { // '.'
+      if (k > segStart) {
+        segTypes[segCount] = 0;
+        segValues[segCount++] = text.slice(segStart, k);
+        afterBracket = false;
+        trailingDot = true;
+      } else if (afterBracket) {
+        afterBracket = false;
+        trailingDot = true;
+      } else {
+        segTypes[segCount] = 0;
+        segValues[segCount++] = '';
+        trailingDot = true;
+      }
+      segStart = k + 1;
+      continue;
+    }
+
+    if (code === 91) { // '['
+      if (k > segStart) {
+        segTypes[segCount] = 0;
+        segValues[segCount++] = text.slice(segStart, k);
+      }
+      afterBracket = false;
+      trailingDot = false;
+      const openPos = k;
+      const closePos = text.indexOf(']', k + 1);
+      if (closePos === -1 || closePos >= keyEnd) {
+        throw propertiesError(text, openPos, 'INVALID_PROPERTIES', 'Unclosed "[" in property key');
+      }
+      const index = parsePlainArrayIndex(text, k + 1, closePos);
+      if (index >= 0) {
+        if (index > MAX_ARRAY_INDEX) {
+          const rawIndex = text.slice(k + 1, closePos);
+          throw propertiesError(
+            text,
+            openPos,
+            'PROPERTIES_ARRAY_INDEX_LIMIT',
+            `Array index ${rawIndex} exceeds the supported limit (${MAX_ARRAY_INDEX})`,
+          );
+        }
+        segTypes[segCount] = 1;
+        segValues[segCount++] = index;
+      } else {
+        segTypes[segCount] = 0;
+        segValues[segCount++] = text.slice(k + 1, closePos);
+      }
+      afterBracket = true;
+      const next = closePos + 1;
+      if (next < keyEnd) {
+        const nextCode = text.charCodeAt(next);
+        if (nextCode !== 46 && nextCode !== 91) {
+          throw propertiesError(
+            text,
+            next,
+            'INVALID_PROPERTIES',
+            'Expected "." or "[" after "]" in property key',
+          );
+        }
+      }
+      k = closePos;
+      segStart = next;
+      continue;
+    }
+
+    if (code === 93) { // ']'
+      throw propertiesError(text, k, 'INVALID_PROPERTIES', 'Unexpected "]" in property key');
+    }
+
+    trailingDot = false;
+  }
+
+  if (keyEnd > segStart) {
+    segTypes[segCount] = 0;
+    segValues[segCount++] = text.slice(segStart, keyEnd);
+  } else if (trailingDot) {
+    segTypes[segCount] = 0;
+    segValues[segCount++] = '';
+  }
+
+  if (segCount > MAX_PATH_DEPTH) {
+    throw propertiesError(
+      text,
+      keyStartPos,
+      'INVALID_PROPERTIES',
+      `Property key nesting depth exceeds the supported limit (${MAX_PATH_DEPTH})`,
+    );
+  }
+
+  return segCount;
+}
+
+function parseEscapedKeySegments(chars, escs, positions, keyStartPos, text, segTypes, segValues) {
   const len = chars.length;
   if (len === 0) {
     throw propertiesError(text, keyStartPos, 'INVALID_PROPERTIES', 'Missing property key');
   }
 
-  const segments = [];
+  let segCount = 0;
   let buf = '';
   let hasBuf = false;
   let afterBracket = false;
@@ -91,7 +215,8 @@ function parseKeySegments(chars, escs, positions, keyStartPos, text) {
 
     if (!esc && ch === '.') {
       if (hasBuf) {
-        segments.push({ type: 'key', value: buf });
+        segTypes[segCount] = 0;
+        segValues[segCount++] = buf;
         buf = '';
         hasBuf = false;
         afterBracket = false;
@@ -100,7 +225,8 @@ function parseKeySegments(chars, escs, positions, keyStartPos, text) {
         afterBracket = false;
         trailingDot = true;
       } else {
-        segments.push({ type: 'key', value: '' });
+        segTypes[segCount] = 0;
+        segValues[segCount++] = '';
         trailingDot = true;
       }
       continue;
@@ -108,7 +234,8 @@ function parseKeySegments(chars, escs, positions, keyStartPos, text) {
 
     if (!esc && ch === '[') {
       if (hasBuf) {
-        segments.push({ type: 'key', value: buf });
+        segTypes[segCount] = 0;
+        segValues[segCount++] = buf;
         buf = '';
         hasBuf = false;
       }
@@ -141,9 +268,11 @@ function parseKeySegments(chars, escs, positions, keyStartPos, text) {
             `Array index ${index} exceeds the supported limit (${MAX_ARRAY_INDEX})`,
           );
         }
-        segments.push({ type: 'index', value: index });
+        segTypes[segCount] = 1;
+        segValues[segCount++] = index;
       } else {
-        segments.push({ type: 'key', value: inner });
+        segTypes[segCount] = 0;
+        segValues[segCount++] = inner;
       }
       afterBracket = true;
       if (k + 1 < len && (escs[k + 1] || (chars[k + 1] !== '.' && chars[k + 1] !== '['))) {
@@ -167,12 +296,14 @@ function parseKeySegments(chars, escs, positions, keyStartPos, text) {
   }
 
   if (hasBuf) {
-    segments.push({ type: 'key', value: buf });
+    segTypes[segCount] = 0;
+    segValues[segCount++] = buf;
   } else if (trailingDot) {
-    segments.push({ type: 'key', value: '' });
+    segTypes[segCount] = 0;
+    segValues[segCount++] = '';
   }
 
-  if (segments.length > MAX_PATH_DEPTH) {
+  if (segCount > MAX_PATH_DEPTH) {
     throw propertiesError(
       text,
       keyStartPos,
@@ -181,28 +312,23 @@ function parseKeySegments(chars, escs, positions, keyStartPos, text) {
     );
   }
 
-  return segments;
+  return segCount;
 }
 
-function inferScalarValue(raw, inferTypes) {
-  if (!inferTypes) return { value: raw, numberLiteral: null };
-  if (raw === 'true') return { value: true, numberLiteral: null };
-  if (raw === 'false') return { value: false, numberLiteral: null };
-  if (raw === 'null') return { value: null, numberLiteral: null };
-  if (raw.length > 0 && JSON_NUMBER_RE.test(raw)) {
-    const num = Number(raw);
-    const keepLiteral = !Number.isFinite(num) || raw !== String(num);
-    return { value: num, numberLiteral: keepLiteral ? raw : null };
+function buildSegmentPath(segValues, count) {
+  let path = '';
+  for (let s = 0; s < count; s++) {
+    path = appendJsonPath(path, segValues[s]);
   }
-  return { value: raw, numberLiteral: null };
+  return path;
 }
 
 function isContainer(value) {
   return value !== null && typeof value === 'object';
 }
 
-function assignSegments(rootRef, segments, value, numberLiteral, numberLiterals, text, keyStartPos) {
-  const firstIsIndex = segments[0].type === 'index';
+function assignSegments(rootRef, segTypes, segValues, segCount, value, numberLiteral, numberLiterals, sparseArrays, text, keyStartPos) {
+  const firstIsIndex = segTypes[0] === 1;
   if (rootRef.data === null) {
     rootRef.data = firstIsIndex ? [] : {};
   } else if (Array.isArray(rootRef.data) !== firstIsIndex) {
@@ -215,51 +341,55 @@ function assignSegments(rootRef, segments, value, numberLiteral, numberLiterals,
   }
 
   let current = rootRef.data;
-  let path = '';
+  const lastIdx = segCount - 1;
 
-  for (let s = 0; s < segments.length; s++) {
-    const seg = segments[s];
-    const isLast = s === segments.length - 1;
-    path = appendJsonPath(path, seg.value);
+  for (let s = 0; s < segCount; s++) {
+    const isIndex = segTypes[s] === 1;
+    const segValue = segValues[s];
+    const isLast = s === lastIdx;
 
-    if (seg.type === 'index') {
+    if (isIndex) {
       if (!Array.isArray(current)) {
         throw propertiesError(
           text,
           keyStartPos,
           'PROPERTIES_CONFLICT',
-          `Conflicting key path at "${path}": expected array`,
+          `Conflicting key path at "${buildSegmentPath(segValues, s + 1)}": expected array`,
         );
       }
-      while (current.length <= seg.value) current.push(null);
-      const existing = current[seg.value];
+      if (current.length <= segValue) {
+        if (segValue > current.length) sparseArrays.add(current);
+        while (current.length <= segValue) current.push(UNSET_SLOT);
+      }
+      const existing = current[segValue];
       if (isLast) {
         if (isContainer(existing)) {
           throw propertiesError(
             text,
             keyStartPos,
             'PROPERTIES_CONFLICT',
-            `Conflicting key path at "${path}": cannot overwrite container with scalar`,
+            `Conflicting key path at "${buildSegmentPath(segValues, segCount)}": cannot overwrite container with scalar`,
           );
         }
-        current[seg.value] = value;
-        delete numberLiterals[path];
-        if (numberLiteral !== null) numberLiterals[path] = numberLiteral;
+        current[segValue] = value;
+        if (numberLiteral !== null) {
+          numberLiterals[buildSegmentPath(segValues, segCount)] = numberLiteral;
+          rootRef.hasNumberLiterals = true;
+        } else if (rootRef.hasNumberLiterals && existing !== UNSET_SLOT) {
+          delete numberLiterals[buildSegmentPath(segValues, segCount)];
+        }
       } else {
-        const nextIsIndex = segments[s + 1].type === 'index';
-        if (existing === null) {
-          // Note: an explicit null scalar at this index cannot be distinguished from
-          // an unfilled sparse slot without tracking; treat existing non-null scalar as conflict,
-          // and check whether a scalar was explicitly assigned via slot tracking.
+        const nextIsIndex = segTypes[s + 1] === 1;
+        if (existing === UNSET_SLOT) {
           const created = nextIsIndex ? [] : {};
-          current[seg.value] = created;
+          current[segValue] = created;
           current = created;
         } else if (!isContainer(existing) || Array.isArray(existing) !== nextIsIndex) {
           throw propertiesError(
             text,
             keyStartPos,
             'PROPERTIES_CONFLICT',
-            `Conflicting key path at "${path}"`,
+            `Conflicting key path at "${buildSegmentPath(segValues, s + 1)}"`,
           );
         } else {
           current = existing;
@@ -271,35 +401,39 @@ function assignSegments(rootRef, segments, value, numberLiteral, numberLiterals,
           text,
           keyStartPos,
           'PROPERTIES_CONFLICT',
-          `Conflicting key path at "${path}": expected object`,
+          `Conflicting key path at "${buildSegmentPath(segValues, s + 1)}": expected object`,
         );
       }
-      const hasOwn = Object.hasOwn(current, seg.value);
-      const existing = hasOwn ? current[seg.value] : undefined;
+      const hasOwn = Object.hasOwn(current, segValue);
+      const existing = hasOwn ? current[segValue] : undefined;
       if (isLast) {
         if (hasOwn && isContainer(existing)) {
           throw propertiesError(
             text,
             keyStartPos,
             'PROPERTIES_CONFLICT',
-            `Conflicting key path at "${path}": cannot overwrite container with scalar`,
+            `Conflicting key path at "${buildSegmentPath(segValues, segCount)}": cannot overwrite container with scalar`,
           );
         }
-        setOwnProperty(current, seg.value, value);
-        delete numberLiterals[path];
-        if (numberLiteral !== null) numberLiterals[path] = numberLiteral;
+        setOwnProperty(current, segValue, value);
+        if (numberLiteral !== null) {
+          numberLiterals[buildSegmentPath(segValues, segCount)] = numberLiteral;
+          rootRef.hasNumberLiterals = true;
+        } else if (rootRef.hasNumberLiterals && hasOwn) {
+          delete numberLiterals[buildSegmentPath(segValues, segCount)];
+        }
       } else {
-        const nextIsIndex = segments[s + 1].type === 'index';
+        const nextIsIndex = segTypes[s + 1] === 1;
         if (!hasOwn) {
           const created = nextIsIndex ? [] : {};
-          setOwnProperty(current, seg.value, created);
+          setOwnProperty(current, segValue, created);
           current = created;
         } else if (!isContainer(existing) || Array.isArray(existing) !== nextIsIndex) {
           throw propertiesError(
             text,
             keyStartPos,
             'PROPERTIES_CONFLICT',
-            `Conflicting key path at "${path}"`,
+            `Conflicting key path at "${buildSegmentPath(segValues, s + 1)}"`,
           );
         } else {
           current = existing;
@@ -314,10 +448,7 @@ function assignSegments(rootRef, segments, value, numberLiteral, numberLiterals,
  * preserved `numberLiterals` keyed by JSON Pointer.
  */
 export function parseProperties(text, { inferTypes = true, maxInputBytes = PROPERTIES_MAX_INPUT_BYTES } = {}) {
-  if (
-    typeof text === 'string'
-    && (text.length > maxInputBytes || (text.length > Math.floor(maxInputBytes / 3) && utf8ByteLength(text) > maxInputBytes))
-  ) {
+  if (typeof text === 'string' && exceedsUtf8Bytes(text, maxInputBytes)) {
     throw propertiesError(text, 0, 'PROPERTIES_INPUT_TOO_LARGE', 'Properties input exceeds the maximum supported size');
   }
 
@@ -379,9 +510,11 @@ export function parseProperties(text, { inferTypes = true, maxInputBytes = PROPE
     return { ch: String.fromCharCode(code), pos: slashPos };
   }
 
-  const rootRef = { data: null };
+  const rootRef = { data: null, hasNumberLiterals: false };
   const numberLiterals = Object.create(null);
-  const explicitScalarPaths = new Set();
+  const sparseArrays = new Set();
+  const segTypes = [];
+  const segValues = [];
 
   while (i < len) {
     // Skip leading whitespace on physical line.
@@ -398,31 +531,43 @@ export function parseProperties(text, { inferTypes = true, maxInputBytes = PROPE
     }
 
     const keyStartPos = i;
-    const keyChars = [];
-    const keyEscs = [];
-    const keyPos = [];
-
-    // Read key until unescaped whitespace, '=', ':', or line break.
+    let hasKeyEscape = false;
     while (i < len) {
       const code = text.charCodeAt(i);
-      if (isLineBreak(code) || isInlineWs(code) || code === 61 || code === 58) break;
+      if (code === 10 || code === 13 || code === 32 || code === 9 || code === 12 || code === 61 || code === 58) break;
       if (code === 92) {
-        const decoded = decodeEscape();
-        if (decoded === null) break;
-        if (decoded.continuation) continue;
-        keyChars.push(decoded.ch);
-        keyEscs.push(true);
-        keyPos.push(decoded.pos);
-      } else {
-        keyChars.push(text[i]);
-        keyEscs.push(false);
-        keyPos.push(i);
-        i++;
+        hasKeyEscape = true;
+        break;
       }
+      i++;
     }
 
-    if (keyChars.length === 0) {
-      throw propertiesError(text, keyStartPos, 'INVALID_PROPERTIES', 'Missing property key');
+    let segCount;
+    if (!hasKeyEscape) {
+      segCount = parsePlainKeySegments(text, keyStartPos, i, segTypes, segValues);
+    } else {
+      i = keyStartPos;
+      const keyChars = [];
+      const keyEscs = [];
+      const keyPos = [];
+      while (i < len) {
+        const code = text.charCodeAt(i);
+        if (isLineBreak(code) || isInlineWs(code) || code === 61 || code === 58) break;
+        if (code === 92) {
+          const decoded = decodeEscape();
+          if (decoded === null) break;
+          if (decoded.continuation) continue;
+          keyChars.push(decoded.ch);
+          keyEscs.push(true);
+          keyPos.push(decoded.pos);
+        } else {
+          keyChars.push(text[i]);
+          keyEscs.push(false);
+          keyPos.push(i);
+          i++;
+        }
+      }
+      segCount = parseEscapedKeySegments(keyChars, keyEscs, keyPos, keyStartPos, text, segTypes, segValues);
     }
 
     // Skip whitespace (and line continuations) before optional '=' or ':' separator.
@@ -452,7 +597,7 @@ export function parseProperties(text, { inferTypes = true, maxInputBytes = PROPE
     let runStart = i;
     while (i < len) {
       const code = text.charCodeAt(i);
-      if (isLineBreak(code)) break;
+      if (code === 10 || code === 13) break;
       if (code === 92) {
         if (i > runStart) rawValue += text.slice(runStart, i);
         const decoded = decodeEscape();
@@ -464,29 +609,33 @@ export function parseProperties(text, { inferTypes = true, maxInputBytes = PROPE
         i++;
       }
     }
-    if (i > runStart) rawValue += text.slice(runStart, i);
+    if (i > runStart) rawValue = rawValue.length === 0 ? text.slice(runStart, i) : rawValue + text.slice(runStart, i);
     skipLineBreak();
 
-    const segments = parseKeySegments(keyChars, keyEscs, keyPos, keyStartPos, text);
-    const { value, numberLiteral } = inferScalarValue(rawValue, inferTypes);
-
-    // Check explicit scalar vs container conflict for array indices set to null explicitly.
-    let checkPath = '';
-    for (let s = 0; s < segments.length - 1; s++) {
-      checkPath = appendJsonPath(checkPath, segments[s].value);
-      if (explicitScalarPaths.has(checkPath)) {
-        throw propertiesError(
-          text,
-          keyStartPos,
-          'PROPERTIES_CONFLICT',
-          `Conflicting key path at "${checkPath}"`,
-        );
+    let value = rawValue;
+    let numberLiteral = null;
+    if (inferTypes && rawValue.length > 0) {
+      const c0 = rawValue.charCodeAt(0);
+      if (c0 === 116 && rawValue === 'true') {
+        value = true;
+      } else if (c0 === 102 && rawValue === 'false') {
+        value = false;
+      } else if (c0 === 110 && rawValue === 'null') {
+        value = null;
+      } else if (((c0 >= 48 && c0 <= 57) || c0 === 45) && JSON_NUMBER_RE.test(rawValue)) {
+        const num = Number(rawValue);
+        value = num;
+        if (!Number.isFinite(num) || rawValue !== String(num)) numberLiteral = rawValue;
       }
     }
-    const leafPath = appendJsonPath(checkPath, segments[segments.length - 1].value);
 
-    assignSegments(rootRef, segments, value, numberLiteral, numberLiterals, text, keyStartPos);
-    explicitScalarPaths.add(leafPath);
+    assignSegments(rootRef, segTypes, segValues, segCount, value, numberLiteral, numberLiterals, sparseArrays, text, keyStartPos);
+  }
+
+  for (const arr of sparseArrays) {
+    for (let k = 0; k < arr.length; k++) {
+      if (arr[k] === UNSET_SLOT) arr[k] = null;
+    }
   }
 
   return {
@@ -540,7 +689,7 @@ function escapeControlOrSurrogate(str, i, code) {
   return null;
 }
 
-function escapePropertyKey(key, atLineStart) {
+export function escapePropertyKey(key, atLineStart) {
   if (key.length === 0) return '[]';
   let out = '';
   let runStart = 0;
@@ -576,7 +725,7 @@ function escapePropertyKey(key, atLineStart) {
   return out;
 }
 
-function escapePropertyValue(str) {
+export function escapePropertyValue(str) {
   let out = '';
   let runStart = 0;
   let leadingWs = true;

@@ -612,7 +612,7 @@
     "message": "선택한 텍스트를 JSON Toolbox에서 열기"
   },
   "errSelectionTooLarge": {
-    "message": "선택한 텍스트가 10 MB 전송 제한을 초과합니다. 복사하여 붙여넣거나 파일을 가져오세요."
+    "message": "선택한 텍스트가 50 MiB 전송 제한을 초과합니다. 복사하여 붙여넣거나 파일을 가져오세요."
   },
   "errImportExpired": {
     "message": "가져온 선택 내용이 만료되었거나 더 이상 사용할 수 없습니다."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "내용이 10 MB 전달 제한을 초과했습니다. 복사하여 붙여넣거나 파일로 가져오세요."
+    "message": "내용이 50 MiB 전달 제한을 초과했습니다. 복사하여 붙여넣거나 파일로 가져오세요."
   },
   "errYamlInputTooLarge": {
     "message": "YAML 입력이 10 MiB 변환 제한을 초과했습니다."
@@ -737,7 +737,7 @@
     "message": "배열 인덱스가 지원 한도(10,000)를 초과합니다."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Properties 입력이 10 MiB 변환 제한을 초과했습니다."
+    "message": "Properties 입력이 50 MiB 변환 제한을 초과했습니다."
   },
   "errPropertiesNonContainer": {
     "message": "Properties 출력에는 최상위 객체 또는 배열이 필요합니다."
