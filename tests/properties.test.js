@@ -6,8 +6,10 @@ import {
   propertiesToJson,
   propertiesToYaml,
   emitProperties,
+  tryJsonToProperties,
 } from '../src/core/properties.js';
-import { parseJsonPreservingNumberLiterals } from '../src/core/json.js';
+import { parseJsonPreservingNumberLiterals, stringifyJsonData } from '../src/core/json.js';
+import { emitYaml } from '../src/core/yaml-emit.js';
 import { yamlToJson } from '../src/core/yaml-to-json.js';
 
 test('parseProperties handles Java .properties syntax: BOM, delimiters, comments, continuations and escapes', () => {
@@ -56,10 +58,14 @@ test('parseProperties builds nested objects, arrays, escaped dots, bracket keys 
     'clusters[0].host = 10.0.0.1',
     'clusters[0].port = 6379',
     'clusters.[2].host = 10.0.0.3',
+    'clusters[1].host = 10.0.0.2',
+    'sparse[2] = tail',
+    'sparse[1].nested = ok',
     'matrix[0][1] = 42',
     'errors.404 = Not Found',
     'errors.500 = Server Error',
     'literal\\[0\\] = not-an-array',
+    'nonNumeric[10001abc] = key-not-index',
     'constructor.name = custom',
     'toString = safe',
     '__proto__.polluted = true',
@@ -76,10 +82,12 @@ test('parseProperties builds nested objects, arrays, escaped dots, bracket keys 
       'com.example.app': 'INFO',
     },
   });
-  assert.deepEqual(data.clusters, [{ host: '10.0.0.1', port: 6379 }, null, { host: '10.0.0.3' }]);
+  assert.deepEqual(data.clusters, [{ host: '10.0.0.1', port: 6379 }, { host: '10.0.0.2' }, { host: '10.0.0.3' }]);
+  assert.deepEqual(data.sparse, [null, { nested: 'ok' }, 'tail']);
   assert.deepEqual(data.matrix, [[null, 42]]);
   assert.deepEqual(data.errors, { 404: 'Not Found', 500: 'Server Error' });
   assert.equal(data['literal[0]'], 'not-an-array');
+  assert.deepEqual(data.nonNumeric, { '10001abc': 'key-not-index' });
   assert.deepEqual(data.constructor, { name: 'custom' });
   assert.equal(data.toString, 'safe');
   assert.deepEqual(data['__proto__'], { polluted: true });
@@ -198,7 +206,7 @@ test('parseProperties reports precise line/column errors for syntax, conflicts, 
     );
   }
 
-  assert.equal(PROPERTIES_MAX_INPUT_BYTES, 10 * 1024 * 1024);
+  assert.equal(PROPERTIES_MAX_INPUT_BYTES, 50 * 1024 * 1024);
   assert.throws(
     () => parseProperties('a=' + 'x'.repeat(120), { maxInputBytes: 64 }),
     (err) => err.code === 'PROPERTIES_INPUT_TOO_LARGE',
@@ -280,6 +288,91 @@ test('seeded property test: random nested containers round-trip through Properti
     assert.equal(backJson, compactJson, `JSON round-trip mismatch (trial ${trial}):\n${props}`);
     const backYaml = propertiesToYaml(props).text;
     assert.equal(yamlToJson(backYaml, { indent: null }).text, compactJson, `YAML round-trip mismatch (trial ${trial}):\n${props}`);
+  }
+});
+
+test('tryJsonToProperties matches emitProperties across wide upgrades, large arrays, >16 keys and bails out safely', () => {
+  const fastPathCases = [
+    // Pure-ASCII JSON with \uXXXX in both key and value (upgrades output and prefixBuf mid-stream)
+    '{"ascii":"plain","\\u65e5\\u672c":{"nested":"\\u4e2d\\u6587"},"tail":"ok"}',
+    // Lone surrogates, special keys (# and ! at root vs nested, empty key, punctuation)
+    '{"":"empty","#root":1,"!bang":2,"sub":{"#nested":3,"a.b":"  lead","x[0]":"\\ud800"}}',
+    // >16 keys (Set promotion) and multi-digit array index (>=1000)
+    JSON.stringify({
+      ...Object.fromEntries(Array.from({ length: 24 }, (_, idx) => [`k${idx}`, idx])),
+      items: Array.from({ length: 1005 }, (_, idx) => idx),
+    }),
+    // Precision literals and empty containers
+    '{"big":9007199254740993,"dec":1.20,"neg":-0,"empty":{},"arr":[]}',
+    '{}',
+    '[]',
+  ];
+
+  for (const src of fastPathCases) {
+    const fast = tryJsonToProperties(src);
+    assert.notEqual(fast, null, `Expected fast path hit for: ${src.slice(0, 80)}`);
+    const { data, numberLiterals } = parseJsonPreservingNumberLiterals(src);
+    assert.equal(fast, emitProperties(data, { numberLiterals }));
+  }
+
+  for (const bailout of [
+    '42',
+    '"scalar"',
+    '{"a":1,"b":2,"a":3}',
+    '{"a":1,"\\u0061":2}',
+    '{"b":1,"0":2}',
+    '{a: 1}',
+    '{"a": 1,}',
+  ]) {
+    assert.equal(tryJsonToProperties(bailout), null, `Expected bailout for: ${bailout}`);
+  }
+});
+
+test('propertiesToJson and propertiesToYaml match full parser across streaming prefix cache and fallback edges', () => {
+  const validCases = [
+    // Prefix-cache sibling leaves, array-of-objects transitions, >16 keys
+    [
+      'services.svc0.name=alpha',
+      'services.svc0.port=8080',
+      'services.svc0.nodes[0].host=10.0.0.1',
+      'services.svc0.nodes[0].port=80',
+      'services.svc0.nodes[1].host=10.0.0.2',
+      'services.svc0.tags[0]=a',
+      'services.svc0.tags[1]=b',
+      'services.svc1.name=beta',
+      ...Array.from({ length: 20 }, (_, idx) => `wide.k${idx}=${idx}`),
+    ].join('\n'),
+    // Trailing empty key / empty segment right after cached prefix
+    'a.b.c=1\na.b.=2\n',
+    'a.b.c=1\na.b..d=2\n',
+    // Standalone CR ending a comment line
+    '# comment with CR\ra=1\rb=2',
+    // YAML key expanding past 1024 chars via control-char quoting
+    `${'\x01'.repeat(200)}=1\n`,
+    // Fallback cases: out-of-order merge, duplicate overwrite, sparse array, array-index key, __proto__
+    'a.x=1\nb.y=2\na.z=3\na.x=9\narr[2]=two\nerrors.404=missing\n__proto__.safe=yes\n',
+  ];
+
+  for (const src of validCases) {
+    for (const inferTypes of [true, false]) {
+      const parsed = parseProperties(src, { inferTypes });
+      assert.equal(
+        propertiesToJson(src, { indent: '2', inferTypes }).text,
+        stringifyJsonData(parsed.data, { indent: '2', numberLiterals: parsed.numberLiterals }),
+        `propertiesToJson mismatch (inferTypes=${inferTypes}) for:\n${src.slice(0, 80)}`,
+      );
+      assert.equal(
+        propertiesToYaml(src, { inferTypes }).text,
+        emitYaml(parsed.data, { numberLiterals: parsed.numberLiterals }),
+        `propertiesToYaml mismatch (inferTypes=${inferTypes}) for:\n${src.slice(0, 80)}`,
+      );
+    }
+  }
+
+  // Conflicts must still throw PROPERTIES_CONFLICT even after prefix-cache hit
+  for (const conflict of ['a.b.c=1\na.b=2\n', 'a.b.c=1\na.b.[0]=2\n', 'a.[0].x=1\na.b=2\n']) {
+    assert.throws(() => propertiesToJson(conflict), (err) => err.code === 'PROPERTIES_CONFLICT');
+    assert.throws(() => propertiesToYaml(conflict), (err) => err.code === 'PROPERTIES_CONFLICT');
   }
 });
 

@@ -14,8 +14,77 @@
   if (typeof window !== 'undefined' && window !== window.top) return;
 
   const SMALL_PARSE_LIMIT = 256 * 1024;
+  const MAX_TRANSFER_BYTES = 50 * 1024 * 1024;
+  const TRANSFER_CHUNK_SIZE = 8 * 1024 * 1024;
+  const TRANSFER_PORT_NAME = 'json-toolbox-transfer';
   const HOST_ID = 'json-toolbox-viewer-host';
   const STORAGE_PLAIN_TEXT_KEY = 'formatPlainText';
+
+  function exceedsUtf8Bytes(str, maxBytes) {
+    if (str.length > maxBytes) return true;
+    if (str.length <= Math.floor(maxBytes / 3)) return false;
+    let bytes = 0;
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      if (code < 0x80) bytes += 1;
+      else if (code < 0x800) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+        const next = str.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 4;
+          i++;
+        } else {
+          bytes += 3;
+        }
+      } else {
+        bytes += 3;
+      }
+      if (bytes > maxBytes) return true;
+    }
+    return false;
+  }
+
+  function sendOpenInFormatter(rawText, onResponse) {
+    if (exceedsUtf8Bytes(rawText, MAX_TRANSFER_BYTES)) {
+      onResponse({ ok: false, reason: 'tooLarge' });
+      return;
+    }
+    if (rawText.length <= TRANSFER_CHUNK_SIZE || !chrome.runtime?.connect) {
+      chrome.runtime.sendMessage({ type: 'OPEN_IN_FORMATTER', text: rawText }, (response) => {
+        void chrome.runtime?.lastError;
+        onResponse(response);
+      });
+      return;
+    }
+    const port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
+    let settled = false;
+    const finish = (response) => {
+      if (settled) return;
+      settled = true;
+      try { port.disconnect(); } catch {}
+      onResponse(response);
+    };
+    port.onMessage.addListener((message) => {
+      if (message?.type === 'RESULT') finish(message);
+    });
+    port.onDisconnect.addListener(() => {
+      finish({ ok: false });
+    });
+    try {
+      for (let offset = 0; offset < rawText.length;) {
+        let end = Math.min(rawText.length, offset + TRANSFER_CHUNK_SIZE);
+        if (end < rawText.length) {
+          const last = rawText.charCodeAt(end - 1);
+          if (last >= 0xd800 && last <= 0xdbff) end++;
+        }
+        port.postMessage({ type: 'CHUNK', chunk: rawText.slice(offset, end) });
+        offset = end;
+      }
+      port.postMessage({ type: 'OPEN' });
+    } catch {
+      finish({ ok: false });
+    }
+  }
 
   function normalizeMime(contentType) {
     return String(contentType || '').split(';')[0].trim().toLowerCase();
@@ -112,9 +181,9 @@
     openBtn.textContent = i18n('btnOpenToolbox', 'Open in JSON Toolbox');
     openBtn.style.cssText = 'padding:5px 12px;border:0;border-radius:6px;background:#635bff;color:#fff;font:600 12px/1.3 inherit;cursor:pointer;';
     openBtn.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'OPEN_IN_FORMATTER', text: rawText }, (response) => {
+      sendOpenInFormatter(rawText, (response) => {
         if (response && !response.ok && response.reason === 'tooLarge') {
-          showToast(i18n('errTransferTooLarge', 'Content exceeds the 10 MB transfer limit. Copy and paste or import a file instead.'));
+          showToast(i18n('errTransferTooLarge', 'Content exceeds the 50 MiB transfer limit. Copy and paste or import a file instead.'));
         }
       });
     });

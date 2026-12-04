@@ -612,7 +612,7 @@
     "message": "Mở đoạn đã chọn trong JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "Văn bản đã chọn vượt quá giới hạn truyền 10 MB. Hãy sao chép và dán hoặc nhập tệp."
+    "message": "Văn bản đã chọn vượt quá giới hạn truyền 50 MiB. Hãy sao chép và dán hoặc nhập tệp."
   },
   "errImportExpired": {
     "message": "Nội dung đã nhập đã hết hạn hoặc không còn khả dụng."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "Nội dung vượt quá giới hạn truyền 10 MB. Hãy sao chép và dán hoặc nhập tệp thay thế."
+    "message": "Nội dung vượt quá giới hạn truyền 50 MiB. Hãy sao chép và dán hoặc nhập tệp thay thế."
   },
   "errYamlInputTooLarge": {
     "message": "Dữ liệu YAML vượt quá giới hạn chuyển đổi 10 MiB."
@@ -737,7 +737,7 @@
     "message": "Chỉ số mảng vượt quá giới hạn hỗ trợ (10.000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Dữ liệu Properties vượt quá giới hạn chuyển đổi 10 MiB."
+    "message": "Dữ liệu Properties vượt quá giới hạn chuyển đổi 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "Đầu ra Properties yêu cầu cấp cao nhất là đối tượng hoặc mảng."

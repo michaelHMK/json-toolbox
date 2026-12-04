@@ -612,7 +612,7 @@
     "message": "用 JSON 工具箱開啟選取文字"
   },
   "errSelectionTooLarge": {
-    "message": "選取文字超過 10 MB 傳輸限制，請改用複製貼上或匯入檔案。"
+    "message": "選取文字超過 50 MiB 傳輸限制，請改用複製貼上或匯入檔案。"
   },
   "errImportExpired": {
     "message": "匯入的內容已過期或已失效。"
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "內容超過 10 MB 傳遞上限，請改為複製貼上或匯入檔案。"
+    "message": "內容超過 50 MiB 傳遞上限，請改為複製貼上或匯入檔案。"
   },
   "errYamlInputTooLarge": {
     "message": "YAML 輸入超過 10 MiB 轉換上限。"
@@ -737,7 +737,7 @@
     "message": "陣列索引超過支援上限（10,000）。"
   },
   "errPropertiesInputTooLarge": {
-    "message": "Properties 輸入超過 10 MiB 轉換上限。"
+    "message": "Properties 輸入超過 50 MiB 轉換上限。"
   },
   "errPropertiesNonContainer": {
     "message": "轉換為 Properties 時頂層必須是物件或陣列。"

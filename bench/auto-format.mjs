@@ -40,10 +40,16 @@ try {
   const count50 = Math.ceil((50 * 1024 * 1024) / (chunk50.length + 1));
   const large50Body = '[' + Array(count50).fill(chunk50).join(',') + ']';
 
+  // Above the 10 MiB chrome.storage.session quota, "Open in JSON Toolbox" hands content over through the service worker.
+  const handoffCount = Math.ceil((30 * 1024 * 1024) / (chunk50.length + 1));
+  const handoffBody = '[' + Array(handoffCount).fill(chunk50).join(',') + ']';
+
   await context.route('https://api.example.com/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === '/small.json') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: smallBody });
+    } else if (pathname === '/handoff30.json') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: handoffBody });
     } else if (pathname === '/large50.json') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: large50Body });
     } else if (pathname === '/csp.json') {
@@ -100,6 +106,19 @@ try {
   await toolboxTab.waitForLoadState('domcontentloaded');
   await toolboxTab.waitForFunction(() => document.querySelector('#output-text')?.textContent?.includes('9007199254740993'));
   await toolboxTab.close();
+
+  // 1b. 30 MiB JSON: the service worker hands it to the formatter beyond the session quota
+  const handoffPage = await context.newPage();
+  await handoffPage.goto('https://api.example.com/handoff30.json');
+  const handoffFrame = await waitViewerFrame(handoffPage);
+  const [handoffTab] = await Promise.all([
+    context.waitForEvent('page'),
+    handoffFrame.locator('#btn-open-toolbox').click(),
+  ]);
+  await handoffTab.waitForFunction(() => /\d{3,}/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 60000 });
+  assert.equal(await handoffTab.locator('#error').isHidden(), true, 'a 30 MiB handoff must not report an error');
+  await handoffTab.close();
+  await handoffPage.close();
 
   // 2. Strict CSP page still renders D1-A iframe cleanly
   await page.goto('https://api.example.com/csp.json');

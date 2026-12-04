@@ -6,6 +6,12 @@ const SESSION_SELECTION_PREFIX = 'selection:';
 const SELECTION_TTL_MS = 5 * 60 * 1000;
 // chrome.storage.session total quota is 10 MiB; stay safely below quota with key + JSON wrapper.
 const MAX_SESSION_BYTES = 10 * 1024 * 1024;
+// Larger handoffs (up to 50 MiB UTF-8, matching the file import limit) stay in service worker
+// memory and stream in chunks so they never exceed Chrome's 64 MiB runtime message limit.
+const MAX_TRANSFER_BYTES = 50 * 1024 * 1024;
+const TRANSFER_CHUNK_SIZE = 8 * 1024 * 1024;
+const TRANSFER_PORT_NAME = 'json-toolbox-transfer';
+const pendingTransfers = new Map();
 const AUTO_FORMAT_SCRIPT_ID = 'json-toolbox-auto-format';
 const AUTO_FORMAT_ORIGINS = ['http://*/*', 'https://*/*', 'file:///*'];
 const utf8Encoder = new TextEncoder();
@@ -179,27 +185,91 @@ async function pruneExpiredSelectionTokens(now = Date.now()) {
   }
 }
 
+function utf8ByteLength(str, limit = Infinity) {
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+    if (bytes > limit) return bytes;
+  }
+  return bytes;
+}
+
+function exceedsUtf8Bytes(str, maxBytes) {
+  if (str.length > maxBytes) return true;
+  if (str.length <= Math.floor(maxBytes / 3)) return false;
+  return utf8ByteLength(str, maxBytes) > maxBytes;
+}
+
+function pruneExpiredTransfers(now = Date.now()) {
+  for (const [token, entry] of pendingTransfers) {
+    if (now - entry.createdAt >= SELECTION_TTL_MS) pendingTransfers.delete(token);
+  }
+}
+
+function takePendingTransfer(token) {
+  const entry = pendingTransfers.get(token);
+  pendingTransfers.delete(token);
+  if (!entry || Date.now() - entry.createdAt >= SELECTION_TTL_MS) return null;
+  return entry;
+}
+
+// Only the extension's own pages may claim a pending transfer.
+function isExtensionPageSender(sender) {
+  return typeof sender?.url === 'string' && sender.url.startsWith(chrome.runtime.getURL(''));
+}
+
+async function storeInSession(key, payload) {
+  // A string longer than the quota in UTF-16 code units cannot fit in bytes either, so
+  // skip measuring (and copying) very large payloads.
+  if (payload.text.length > MAX_SESSION_BYTES) return false;
+  if (utf8Encoder.encode(key + JSON.stringify(payload)).length > MAX_SESSION_BYTES) return false;
+  try {
+    await chrome.storage.session.set({ [key]: payload });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function openFormatterWithText(text, { normalized = false, openerTab = null, openErrorTab = true } = {}) {
   const now = Date.now();
   await pruneExpiredSelectionTokens(now);
+  pruneExpiredTransfers(now);
   const token = createToken();
-  const key = SESSION_SELECTION_PREFIX + token;
-  const payload = { text, normalized, createdAt: now };
-  const estimatedBytes = utf8Encoder.encode(key + JSON.stringify(payload)).length;
   const tooLargeUrl = chrome.runtime.getURL('formatter.html?importError=tooLarge');
 
-  if (estimatedBytes > MAX_SESSION_BYTES) {
+  if (exceedsUtf8Bytes(text, MAX_TRANSFER_BYTES)) {
     if (openErrorTab) await chrome.tabs.create(createTabOptions(tooLargeUrl, openerTab));
     return { ok: false, reason: 'tooLarge' };
   }
-
-  try {
-    await chrome.storage.session.set({ [key]: payload });
-  } catch {
-    if (openErrorTab) await chrome.tabs.create(createTabOptions(tooLargeUrl, openerTab));
-    return { ok: false, reason: 'tooLarge' };
+  if (!await storeInSession(SESSION_SELECTION_PREFIX + token, { text, normalized, createdAt: now })) {
+    pendingTransfers.set(token, { text, chunks: null, normalized, createdAt: now });
   }
 
+  const url = chrome.runtime.getURL(`formatter.html?import=${encodeURIComponent(token)}`);
+  await chrome.tabs.create(createTabOptions(url, openerTab));
+  return { ok: true, token, normalized };
+}
+
+async function openFormatterWithChunks(chunks, { normalized = false, openerTab = null } = {}) {
+  const now = Date.now();
+  await pruneExpiredSelectionTokens(now);
+  pruneExpiredTransfers(now);
+  const token = createToken();
+  pendingTransfers.set(token, { text: null, chunks, normalized, createdAt: now });
   const url = chrome.runtime.getURL(`formatter.html?import=${encodeURIComponent(token)}`);
   await chrome.tabs.create(createTabOptions(url, openerTab));
   return { ok: true, token, normalized };
@@ -268,9 +338,104 @@ chrome.runtime.onMessage?.addListener((message, sender, sendResponse) => {
     }).then((result) => sendResponse(result), () => sendResponse({ ok: false }));
     return true;
   }
+  if (message?.type === 'TAKE_TRANSFER' && typeof message.token === 'string') {
+    const entry = isExtensionPageSender(sender) ? takePendingTransfer(message.token) : null;
+    if (!entry) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    const text = entry.chunks ? (entry.chunks.length === 1 ? entry.chunks[0] : entry.chunks.join('')) : entry.text;
+    sendResponse({ ok: true, entry: { text, normalized: Boolean(entry.normalized) } });
+    return false;
+  }
   if (message?.type === 'SYNC_AUTO_FORMAT') {
     syncAutoFormatScript().then((ok) => sendResponse({ ok }), () => sendResponse({ ok: false }));
     return true;
   }
   return false;
+});
+
+function safePostMessage(port, message) {
+  try {
+    port.postMessage(message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+chrome.runtime.onConnect?.addListener((port) => {
+  if (port?.name !== TRANSFER_PORT_NAME) return;
+  let uploadChunks = [];
+  let uploadBytes = 0;
+  let uploadTooLarge = false;
+  let disconnected = false;
+
+  port.onDisconnect?.addListener(() => {
+    disconnected = true;
+    uploadChunks = [];
+  });
+
+  port.onMessage?.addListener((message) => {
+    if (disconnected || !message) return;
+
+    if (message.type === 'CHUNK' && typeof message.chunk === 'string') {
+      if (uploadTooLarge) return;
+      const chunkBytes = utf8ByteLength(message.chunk, MAX_TRANSFER_BYTES - uploadBytes);
+      uploadBytes += chunkBytes;
+      if (uploadBytes > MAX_TRANSFER_BYTES) {
+        uploadTooLarge = true;
+        uploadChunks = [];
+        return;
+      }
+      uploadChunks.push(message.chunk);
+      return;
+    }
+
+    if (message.type === 'OPEN') {
+      const chunks = uploadChunks;
+      const tooLarge = uploadTooLarge;
+      uploadChunks = [];
+      uploadBytes = 0;
+      uploadTooLarge = false;
+      if (tooLarge) {
+        safePostMessage(port, { type: 'RESULT', ok: false, reason: 'tooLarge' });
+        return;
+      }
+      if (chunks.length === 0) {
+        safePostMessage(port, { type: 'RESULT', ok: false });
+        return;
+      }
+      openFormatterWithChunks(chunks, { openerTab: port.sender?.tab ?? null }).then(
+        (result) => { if (!disconnected) safePostMessage(port, { type: 'RESULT', ...result }); },
+        () => { if (!disconnected) safePostMessage(port, { type: 'RESULT', ok: false }); },
+      );
+      return;
+    }
+
+    if (message.type === 'CLAIM' && typeof message.token === 'string') {
+      const entry = isExtensionPageSender(port.sender) ? takePendingTransfer(message.token) : null;
+      if (!entry) {
+        safePostMessage(port, { type: 'ERROR' });
+        return;
+      }
+      if (entry.chunks) {
+        for (const chunk of entry.chunks) {
+          if (!safePostMessage(port, { type: 'CHUNK', chunk })) return;
+        }
+      } else if (typeof entry.text === 'string') {
+        for (let offset = 0; offset < entry.text.length;) {
+          let end = Math.min(entry.text.length, offset + TRANSFER_CHUNK_SIZE);
+          if (end < entry.text.length) {
+            const last = entry.text.charCodeAt(end - 1);
+            if (last >= 0xd800 && last <= 0xdbff) end++;
+          }
+          const chunk = entry.text.slice(offset, end);
+          offset = end;
+          if (!safePostMessage(port, { type: 'CHUNK', chunk })) return;
+        }
+      }
+      safePostMessage(port, { type: 'END', normalized: Boolean(entry.normalized) });
+    }
+  });
 });

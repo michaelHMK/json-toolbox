@@ -612,7 +612,7 @@
     "message": "Auswahl in JSON Toolbox öffnen"
   },
   "errSelectionTooLarge": {
-    "message": "Der markierte Text überschreitet das Übertragungslimit von 10 MB. Bitte kopieren und einfügen oder eine Datei importieren."
+    "message": "Der markierte Text überschreitet das Übertragungslimit von 50 MiB. Bitte kopieren und einfügen oder eine Datei importieren."
   },
   "errImportExpired": {
     "message": "Der importierte Text ist abgelaufen oder nicht mehr verfügbar."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "Der Inhalt überschreitet das Übertragungslimit von 10 MB. Bitte kopieren und einfügen oder als Datei importieren."
+    "message": "Der Inhalt überschreitet das Übertragungslimit von 50 MiB. Bitte kopieren und einfügen oder als Datei importieren."
   },
   "errYamlInputTooLarge": {
     "message": "Die YAML-Eingabe überschreitet das Konvertierungslimit von 10 MiB."
@@ -737,7 +737,7 @@
     "message": "Array-Index überschreitet das unterstützte Limit (10.000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "Die Properties-Eingabe überschreitet das Konvertierungslimit von 10 MiB."
+    "message": "Die Properties-Eingabe überschreitet das Konvertierungslimit von 50 MiB."
   },
   "errPropertiesNonContainer": {
     "message": "Die Properties-Ausgabe erfordert ein Objekt oder Array auf oberster Ebene."

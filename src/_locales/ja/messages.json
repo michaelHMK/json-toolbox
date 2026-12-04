@@ -612,7 +612,7 @@
     "message": "選択テキストを JSON Toolbox で開く"
   },
   "errSelectionTooLarge": {
-    "message": "選択テキストが 10 MB の転送上限を超えています。コピー＆ペーストまたはファイル読み込みをご利用ください。"
+    "message": "選択テキストが 50 MiB の転送上限を超えています。コピー＆ペーストまたはファイル読み込みをご利用ください。"
   },
   "errImportExpired": {
     "message": "読み込んだ選択テキストは期限切れか既に使用されています。"
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "内容が 10 MB の転送上限を超えています。コピー＆ペーストまたはファイル読み込みをご利用ください。"
+    "message": "内容が 50 MiB の転送上限を超えています。コピー＆ペーストまたはファイル読み込みをご利用ください。"
   },
   "errYamlInputTooLarge": {
     "message": "YAML 入力が 10 MiB の変換上限を超えています。"
@@ -737,7 +737,7 @@
     "message": "配列インデックスが上限（10,000）を超えています。"
   },
   "errPropertiesInputTooLarge": {
-    "message": "Properties 入力が 10 MiB の変換上限を超えています。"
+    "message": "Properties 入力が 50 MiB の変換上限を超えています。"
   },
   "errPropertiesNonContainer": {
     "message": "Properties 出力には最上位がオブジェクトまたは配列である必要があります。"

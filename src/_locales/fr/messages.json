@@ -612,7 +612,7 @@
     "message": "Ouvrir la sélection dans JSON Toolbox"
   },
   "errSelectionTooLarge": {
-    "message": "Le texte sélectionné dépasse la limite de transfert de 10 Mo. Copiez-collez ou importez un fichier."
+    "message": "Le texte sélectionné dépasse la limite de transfert de 50 Mio. Copiez-collez ou importez un fichier."
   },
   "errImportExpired": {
     "message": "La sélection importée a expiré ou n’est plus disponible."
@@ -665,7 +665,7 @@
     }
   },
   "errTransferTooLarge": {
-    "message": "Le contenu dépasse la limite de transfert de 10 Mo. Copiez-collez-le ou importez un fichier."
+    "message": "Le contenu dépasse la limite de transfert de 50 Mio. Copiez-collez-le ou importez un fichier."
   },
   "errYamlInputTooLarge": {
     "message": "L’entrée YAML dépasse la limite de conversion de 10 Mio."
@@ -737,7 +737,7 @@
     "message": "L’index de tableau dépasse la limite prise en charge (10 000)."
   },
   "errPropertiesInputTooLarge": {
-    "message": "L’entrée Properties dépasse la limite de conversion de 10 Mio."
+    "message": "L’entrée Properties dépasse la limite de conversion de 50 Mio."
   },
   "errPropertiesNonContainer": {
     "message": "La sortie Properties nécessite un objet ou un tableau à la racine."

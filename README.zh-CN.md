@@ -21,7 +21,7 @@ JSON 工具箱是一个以性能和隐私为核心的 Chrome 扩展（Manifest V
 
 - **不上传、不追踪**：扩展不发起网络请求，不加载远程代码，没有遥测、广告或追踪 SDK。
 - **默认零网站访问权限（安装无权限警告）**：`src/manifest.json` 仅声明 `contextMenus`、`activeTab`、`scripting`、`storage`，并将网站权限定义在 `optional_host_permissions`（`http://*/*`、`https://*/*`、`file:///*`）；未主动开启前不读取任何网页，安装与更新均不弹出警告。
-- **按需右键菜单**：在网页选中文本点击「在 JSON 工具箱中打开选中内容」或点击「格式化此页 JSON」时，仅在点击当次于内存中读取对应内容；选区内容通过内存态 `chrome.storage.session` 一次性令牌（上限 10 MB）传入并在读取后立即删除。
+- **按需右键菜单**：在网页选中文本点击「在 JSON 工具箱中打开选中内容」或点击「格式化此页 JSON」时，仅在点击当次于内存中读取对应内容；选区内容通过一次性令牌（上限 50 MiB）传入：10 MiB 以内走内存态 `chrome.storage.session`，更大的内容仅驻留在 Service Worker 内存中，并在读取后立即删除。
 - **不保存输入记录**：输入、本地文件、网页响应和结果仅在工具页及本地 Worker 内存中处理；本机仅保存主题、侧边栏折叠状态（`localStorage`）以及默认关闭的“同时格式化纯文本页面”开关状态（`chrome.storage.local`）。
 
 完整的数据处理说明见[隐私政策](PRIVACY.md)；商店使用[公开托管版本](https://github.com/michaelHMK/json-toolbox/blob/main/PRIVACY.md)。
@@ -36,7 +36,7 @@ JSON 工具箱是一个以性能和隐私为核心的 Chrome 扩展（Manifest V
 | **格式转换** | 在同一页面内完成 JSON（含 JSONC/JSON5）、YAML 1.2 与 Java/Spring `.properties` 互转（支持 `Properties → YAML`、`Properties → JSON` 及反向展平，保留数位精度、安全引号、多行块标量、可选类型推断、多文档 YAML 转 JSON 数组与别名防护），支持原位交换方向 |
 | **JSON 对比** | 双 JSON / JSONC / JSON5 结构化 diff（新增 / 删除 / 变更 / 类型变化）；数组按下标或主键配对；可忽略指定路径；树形高亮与「只看差异」；文本逐行 diff |
 
-各输入页支持选择文件或拖拽导入 UTF-8 本地文件（JSON、转义、对比及 JSON 源转换模式支持 `.json`，单个最大 50 MiB；YAML 源模式支持 `.yaml` / `.yml`，最大 10 MiB；Properties 源模式支持 `.properties`，最大 10 MiB），导入后自动执行操作。还可在任意网页选中文字后右键「在 JSON 工具箱中打开选中内容」，直接打开并格式化。
+各输入页支持选择文件或拖拽导入 UTF-8 本地文件（JSON、转义、对比及 JSON 源转换模式支持 `.json`，单个最大 50 MiB；Properties 源模式支持 `.properties`，最大 50 MiB；YAML 源模式支持 `.yaml` / `.yml`，因完整 YAML AST 解析在浏览器 Worker 中的内存与耗时开销显著高于 JSON/Properties，上限保持为 10 MiB），导入后自动执行操作。还可在任意网页选中文字后右键「在 JSON 工具箱中打开选中内容」，直接打开并格式化。
 
 ## 自动格式化网页 JSON
 

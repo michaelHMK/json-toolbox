@@ -14,29 +14,51 @@ export function hasNonWhitespace(text) {
 // A transferable/cloneable index has no source text or bound methods. Workers
 // build this once; the UI attaches a reader without scanning the document.
 export function createTextLineIndex(text) {
+  const len = text.length;
   const hasCR = text.includes('\r');
-  const visitBreaks = (visit) => {
-    if (hasCR) {
-      const breaks = /\r\n|\r|\n/g;
-      let match;
-      while ((match = breaks.exec(text))) visit(match.index, breaks.lastIndex);
-    } else {
-      for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) visit(at, at + 1);
-    }
-  };
-  let count = 1;
-  visitBreaks(() => count++);
-  const starts = new Uint32Array(count + 1);
+  let cap = Math.max(256, (len >>> 5) + 16);
+  let starts = new Uint32Array(cap);
   let line = 1;
   let previous = 0;
   let maxLineLength = 0;
-  visitBreaks((at, next) => {
-    maxLineLength = Math.max(maxLineLength, at - previous);
-    starts[line++] = next;
-    previous = next;
-  });
-  maxLineLength = Math.max(maxLineLength, text.length - previous);
-  starts[count] = text.length;
+  if (hasCR) {
+    const breaks = /\r\n|\r|\n/g;
+    let match;
+    while ((match = breaks.exec(text))) {
+      const lineLen = match.index - previous;
+      if (lineLen > maxLineLength) maxLineLength = lineLen;
+      if (line + 1 >= cap) {
+        cap *= 2;
+        const grown = new Uint32Array(cap);
+        grown.set(starts);
+        starts = grown;
+      }
+      const next = breaks.lastIndex;
+      starts[line++] = next;
+      previous = next;
+    }
+  } else {
+    for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) {
+      const lineLen = at - previous;
+      if (lineLen > maxLineLength) maxLineLength = lineLen;
+      if (line + 1 >= cap) {
+        cap *= 2;
+        const grown = new Uint32Array(cap);
+        grown.set(starts);
+        starts = grown;
+      }
+      const next = at + 1;
+      starts[line++] = next;
+      previous = next;
+    }
+  }
+  const lastLen = len - previous;
+  if (lastLen > maxLineLength) maxLineLength = lastLen;
+  starts[line] = len;
+  const count = line;
+  if (starts.length !== count + 1) {
+    starts = starts.slice(0, count + 1);
+  }
   // Long minified lines can spend tens of milliseconds just checking their
   // character width. Carry the safe fast-path flag with the Worker index.
   const ascii = maxLineLength > 8000 && !(count === 1
