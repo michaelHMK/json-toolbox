@@ -1,7 +1,7 @@
 import { appendJsonPath } from './json-path.js';
 import { stringifyJsonData } from './json.js';
 import { errorLocationAtPosition } from './parse-error.js';
-import { classifyYamlRange, emitYaml, quoteDoubleString } from './yaml-emit.js';
+import { canUseBlockScalar, classifyYamlRange, emitBlockScalar, emitYaml, formatSingleLineString, quoteDoubleString } from './yaml-emit.js';
 
 export const PROPERTIES_MAX_INPUT_BYTES = 50 * 1024 * 1024;
 const MAX_OUTPUT_LENGTH = 0x1fffffe8;
@@ -609,6 +609,7 @@ function parsePropertiesInternal(text, { inferTypes = true, maxInputBytes = PROP
   let i = len > 0 && text.charCodeAt(0) === 0xfeff ? 1 : 0;
   let nextBackslash = text.indexOf('\\', i);
   let nextCR = text.indexOf('\r', i);
+  let nextLF = text.indexOf('\n', i);
 
   function skipLineBreak() {
     if (i < len && text.charCodeAt(i) === 0x0d) {
@@ -693,16 +694,14 @@ function parsePropertiesInternal(text, { inferTypes = true, maxInputBytes = PROP
     const first = text.charCodeAt(i);
     if (first === 35 || first === 33) {
       if (nextCR !== -1 && nextCR < i) nextCR = text.indexOf('\r', i);
-      const nl = text.indexOf('\n', i);
-      const lineEnd = nl === -1 ? len : nl;
-      if (nextCR !== -1 && nextCR < lineEnd) {
-        i = nextCR + 1;
-        if (i < len && text.charCodeAt(i) === 10) i++;
-      } else if (nl === -1) {
+      if (nextLF !== -1 && nextLF < i) nextLF = text.indexOf('\n', i);
+      if (nextCR !== -1 && (nextLF === -1 || nextCR < nextLF)) {
+        i = nextCR + 1 === nextLF ? nextLF + 1 : nextCR + 1;
+      } else if (nextLF !== -1) {
+        i = nextLF + 1;
+      } else {
         i = len;
         break;
-      } else {
-        i = nl + 1;
       }
       continue;
     }
@@ -713,9 +712,22 @@ function parsePropertiesInternal(text, { inferTypes = true, maxInputBytes = PROP
     if (nextCR !== -1 && nextCR < i) {
       nextCR = text.indexOf('\r', i);
     }
-    const nlPos = text.indexOf('\n', i);
-    const lineEnd = nlPos === -1 ? len : nlPos;
-    const hasLineBackslash = nextBackslash !== -1 && nextBackslash < lineEnd;
+    if (nextLF !== -1 && nextLF < i) {
+      nextLF = text.indexOf('\n', i);
+    }
+    let contentEnd;
+    let nextLineStart;
+    if (nextCR !== -1 && (nextLF === -1 || nextCR < nextLF)) {
+      contentEnd = nextCR;
+      nextLineStart = nextCR + 1 === nextLF ? nextLF + 1 : nextCR + 1;
+    } else if (nextLF !== -1) {
+      contentEnd = nextLF;
+      nextLineStart = nextLF + 1;
+    } else {
+      contentEnd = len;
+      nextLineStart = len;
+    }
+    const hasLineBackslash = nextBackslash !== -1 && nextBackslash < contentEnd;
 
     const keyStartPos = i;
     let keyEnd = i;
@@ -724,19 +736,7 @@ function parsePropertiesInternal(text, { inferTypes = true, maxInputBytes = PROP
 
     if (!hasLineBackslash) {
       // Fast zero-backslash physical line path.
-      let contentEnd = lineEnd;
-      if (nextCR !== -1 && nextCR < lineEnd) {
-        if (nextCR === lineEnd - 1) {
-          contentEnd = lineEnd - 1;
-          i = nlPos === -1 ? len : nlPos + 1;
-        } else {
-          // Standalone CR inside the line (old Mac line endings).
-          contentEnd = nextCR;
-          i = nextCR + 1;
-        }
-      } else {
-        i = nlPos === -1 ? len : nlPos + 1;
-      }
+      i = nextLineStart;
 
       let k = keyStartPos;
       while (k < contentEnd) {
@@ -1103,12 +1103,14 @@ function isArrayIndexRangeProps(text, start, end) {
 
 /**
  * Single-pass zero-object streaming `.properties` to JSON or YAML 1.2 fast path.
- * Handles grouped/pre-order `.properties` directly into a typed output buffer without
- * constructing intermediate JS object trees. Conservatively returns `null` to fall back
- * to `parsePropertiesInternal` on escapes, out-of-order/merged keys, duplicates, sparse
- * array gaps, array-index object keys, `__proto__`, or any syntax/conflict error.
+ * Handles grouped/pre-order `.properties` (including local key/value escapes,
+ * line continuations, and CR/LF/CRLF line endings) directly into a typed output buffer
+ * without constructing intermediate JS object trees. Conservatively returns `null` to
+ * fall back to `parsePropertiesInternal` on out-of-order/merged keys, duplicates,
+ * sparse array gaps, array-index object keys, `__proto__`, long YAML keys, or any
+ * syntax/conflict error.
  */
-function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true, wide = /[^\x00-\x7f]/.test(text) }) {
+function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true, wide: initialWide = /[^\x00-\x7f]/.test(text) }) {
   const isYaml = mode === 'yaml';
   const pretty = !isYaml && indentUnit !== null;
   const indentCode = indentUnit === '\t' ? 9 : 32;
@@ -1118,10 +1120,22 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
   let i = len > 0 && text.charCodeAt(0) === 0xfeff ? 1 : 0;
   let nextBackslash = text.indexOf('\\', i);
   let nextCR = text.indexOf('\r', i);
-  const maxLength = maxTypedOutputLength(wide);
-  const BufferType = wide ? Uint16Array : Uint8Array;
-  let output = new BufferType(Math.min(maxLength, Math.max(64, Math.ceil(len * (isYaml ? 0.8 : (pretty ? 1.2 : 0.9))))));
+  let nextLF = text.indexOf('\n', i);
+  let wide = initialWide;
+  let maxLength = maxTypedOutputLength(wide);
+  let output = new (wide ? Uint16Array : Uint8Array)(Math.min(maxLength, Math.max(64, Math.ceil(len * (isYaml ? 0.8 : (pretty ? 1.2 : 0.9))))));
   let used = 0;
+
+  function upgradeToWide(neededOutput) {
+    wide = true;
+    maxLength = maxTypedOutputLength(true);
+    if (neededOutput > maxLength) {
+      throw new RangeError(isYaml ? 'Formatted YAML exceeds the maximum string length' : 'Formatted JSON exceeds the maximum string length');
+    }
+    const grown = new Uint16Array(Math.min(maxLength, Math.max(neededOutput, Math.ceil(output.length * 1.5))));
+    grown.set(output.subarray(0, used));
+    output = grown;
+  }
 
   function reserve(count) {
     const needed = used + count;
@@ -1129,6 +1143,7 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
       throw new RangeError(isYaml ? 'Formatted YAML exceeds the maximum string length' : 'Formatted JSON exceeds the maximum string length');
     }
     if (needed <= output.length) return;
+    const BufferType = wide ? Uint16Array : Uint8Array;
     const grown = new BufferType(Math.min(maxLength, Math.max(needed, Math.ceil(output.length * 1.5))));
     grown.set(output.subarray(0, used));
     output = grown;
@@ -1152,6 +1167,14 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
 
   function writeString(str) {
     const n = str.length;
+    if (!wide) {
+      for (let p = 0; p < n; p++) {
+        if (str.charCodeAt(p) > 0x7f) {
+          upgradeToWide(used + n);
+          break;
+        }
+      }
+    }
     reserve(n);
     for (let p = 0; p < n; p++) output[used++] = str.charCodeAt(p);
   }
@@ -1294,12 +1317,169 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
     }
   }
 
+  const INVALID_ESCAPE = Symbol('invalid-escape');
+  const CONTINUATION = Symbol('continuation');
+
+  function skipLineBreak() {
+    if (i < len && text.charCodeAt(i) === 0x0d) {
+      i++;
+      if (i < len && text.charCodeAt(i) === 0x0a) i++;
+      return true;
+    }
+    if (i < len && text.charCodeAt(i) === 0x0a) {
+      i++;
+      return true;
+    }
+    return false;
+  }
+
+  function skipContinuationIfPresent() {
+    if (i >= len || text.charCodeAt(i) !== 92) return false;
+    if (i + 1 >= len || !isLineBreak(text.charCodeAt(i + 1))) return false;
+    i++; // consume backslash
+    skipLineBreak();
+    while (i < len && isInlineWs(text.charCodeAt(i))) i++;
+    return true;
+  }
+
+  function decodeEscapeLocal() {
+    i++; // consume backslash
+    if (i >= len) return null; // trailing lone backslash at EOF
+    const code = text.charCodeAt(i);
+    if (isLineBreak(code)) {
+      skipLineBreak();
+      while (i < len && isInlineWs(text.charCodeAt(i))) i++;
+      return CONTINUATION;
+    }
+    i++;
+    if (code === 116) return '\t';
+    if (code === 110) return '\n';
+    if (code === 114) return '\r';
+    if (code === 102) return '\f';
+    if (code === 117) {
+      if (i + 4 > len) return INVALID_ESCAPE;
+      let value = 0;
+      for (let d = 0; d < 4; d++) {
+        const hv = hexValue(text.charCodeAt(i + d));
+        if (hv < 0) return INVALID_ESCAPE;
+        value = (value << 4) | hv;
+      }
+      i += 4;
+      return String.fromCharCode(value);
+    }
+    return String.fromCharCode(code);
+  }
+
+  function decodeSeparatorAndValue() {
+    while (i < len) {
+      if (isInlineWs(text.charCodeAt(i))) { i++; continue; }
+      if (skipContinuationIfPresent()) continue;
+      break;
+    }
+    if (i < len && (text.charCodeAt(i) === 61 || text.charCodeAt(i) === 58)) {
+      i++;
+      while (i < len) {
+        if (isInlineWs(text.charCodeAt(i))) { i++; continue; }
+        if (skipContinuationIfPresent()) continue;
+        break;
+      }
+    }
+    let rawValue = '';
+    let runStart = i;
+    while (i < len) {
+      const code = text.charCodeAt(i);
+      if (code === 10 || code === 13) break;
+      if (code === 92) {
+        if (i > runStart) rawValue += text.slice(runStart, i);
+        const decoded = decodeEscapeLocal();
+        runStart = i;
+        if (decoded === INVALID_ESCAPE) return INVALID_ESCAPE;
+        if (decoded === null) break;
+        if (decoded === CONTINUATION) continue;
+        rawValue += decoded;
+      } else {
+        i++;
+      }
+    }
+    if (i > runStart) rawValue = rawValue.length === 0 ? text.slice(runStart, i) : rawValue + text.slice(runStart, i);
+    skipLineBreak();
+    return rawValue;
+  }
+
+  function emitDecodedObjectKey(s, keyStr) {
+    if (!isYaml) {
+      const indCount = pretty ? (s + 1) * indentWidth : 0;
+      const jsonKey = JSON.stringify(keyStr);
+      reserve(indCount + 4);
+      if (frameCount[s] > 0) output[used++] = 44;
+      if (pretty) {
+        output[used++] = 10;
+        const endInd = used + indCount;
+        while (used < endInd) output[used++] = indentCode;
+      }
+      writeString(jsonKey);
+      reserve(2);
+      output[used++] = 58;
+      if (pretty) output[used++] = 32;
+      return true;
+    }
+    const formattedKey = keyStr.indexOf('\n') !== -1 ? quoteDoubleString(keyStr) : formatSingleLineString(keyStr);
+    if (formattedKey.length > 1024) return false;
+    const isInlineFirst = frameCount[s] === 0 && frameInlineFirst[s];
+    if (isInlineFirst) {
+      reserve(1);
+      output[used++] = 32;
+    } else {
+      writeSpaces(s * 2);
+    }
+    writeString(formattedKey);
+    reserve(1);
+    output[used++] = 58;
+    return true;
+  }
+
+  function emitDecodedLeafValue(valStr, contentIndentLevel) {
+    const vLen = valStr.length;
+    let isRaw = false;
+    if (inferTypes && vLen > 0) {
+      const c0 = valStr.charCodeAt(0);
+      if ((c0 === 116 && valStr === 'true')
+        || (c0 === 102 && valStr === 'false')
+        || (c0 === 110 && valStr === 'null')
+        || (((c0 >= 48 && c0 <= 57) || c0 === 45) && isJsonNumberRange(valStr, 0, vLen))) {
+        isRaw = true;
+      }
+    }
+    if (!isYaml) {
+      if (isRaw) {
+        writeString(valStr);
+      } else {
+        writeString(JSON.stringify(valStr));
+      }
+      return;
+    }
+    reserve(1);
+    output[used++] = 32;
+    if (isRaw) {
+      writeString(valStr);
+      reserve(1);
+      output[used++] = 10;
+    } else if (valStr.indexOf('\n') !== -1 && canUseBlockScalar(valStr)) {
+      writeString(emitBlockScalar(valStr, '  '.repeat(contentIndentLevel)));
+    } else {
+      writeString(formatSingleLineString(valStr));
+      reserve(1);
+      output[used++] = 10;
+    }
+  }
+
   // Open container stack (parallel arrays)
   const frameIsArray = [];
   const frameCount = [];
   const frameNextIdx = [];
   const frameLastKeyStart = [];
   const frameLastKeyEnd = [];
+  const frameLastKeyStr = [];
   const frameKeyCount = [];
   const frameKeySets = [];
   const frameInlineFirst = [];
@@ -1352,6 +1532,23 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
     return true;
   }
 
+  function recordDecodedKey(d, keyStr) {
+    let set = frameKeySets[d];
+    if (!set) {
+      set = setPool.length > 0 ? setPool.pop() : new Set();
+      const count = frameKeyCount[d];
+      const base = d * 32;
+      for (let k = 0; k < count; k++) {
+        set.add(text.slice(keyRanges[base + k * 2], keyRanges[base + k * 2 + 1]));
+      }
+      frameKeySets[d] = set;
+    }
+    if (set.has(keyStr)) return false;
+    set.add(keyStr);
+    frameKeyCount[d]++;
+    return true;
+  }
+
   function closeToDepth(targetDepth) {
     while (depth > targetDepth) {
       depth--;
@@ -1375,6 +1572,7 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
     frameNextIdx[depth] = 0;
     frameLastKeyStart[depth] = -1;
     frameLastKeyEnd[depth] = -1;
+    frameLastKeyStr[depth] = null;
     frameKeyCount[depth] = 0;
     frameKeySets[depth] = null;
     frameInlineFirst[depth] = inlineFirst;
@@ -1391,6 +1589,22 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
   const segEnd = [];
   const segIndex = [];
   const segDotAfter = [];
+  const escSegTypes = [];
+  const escSegValues = [];
+
+  function matchPrefix(keyStart, limitLen) {
+    if (depth <= 1) return 0;
+    for (let d = depth - 1; d > 0; d--) {
+      const cutLen = frameCutLen[d];
+      if (cutLen > 0 && cutLen < limitLen
+        && text.charCodeAt(keyStart + cutLen - 1) === 46
+        && text.charCodeAt(keyStart + cutLen - 2) === text.charCodeAt(prevKeyStart + cutLen - 2)
+        && regionMatches(text, prevKeyStart, keyStart, cutLen - 2)) {
+        return d;
+      }
+    }
+    return 0;
+  }
 
   while (i < len) {
     while (i < len && isInlineWs(text.charCodeAt(i))) i++;
@@ -1404,69 +1618,208 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
     }
     if (first === 35 || first === 33) {
       if (nextCR !== -1 && nextCR < i) nextCR = text.indexOf('\r', i);
-      const nl = text.indexOf('\n', i);
-      const commentEnd = nl === -1 ? len : nl;
-      if (nextCR !== -1 && nextCR < commentEnd) {
-        if (nextCR < commentEnd - 1 || nl === -1) return null; // standalone CR -> fallback
+      if (nextLF !== -1 && nextLF < i) nextLF = text.indexOf('\n', i);
+      if (nextCR !== -1 && (nextLF === -1 || nextCR < nextLF)) {
+        i = nextCR + 1 === nextLF ? nextLF + 1 : nextCR + 1;
+      } else if (nextLF !== -1) {
+        i = nextLF + 1;
+      } else {
+        i = len;
+        break;
       }
-      if (nl === -1) { i = len; break; }
-      i = nl + 1;
       continue;
     }
 
     const keyStart = i;
-    const nlPos = text.indexOf('\n', i);
-    const lineEnd = nlPos === -1 ? len : nlPos;
     if (nextBackslash !== -1 && nextBackslash < i) nextBackslash = text.indexOf('\\', i);
-    if (nextBackslash !== -1 && nextBackslash < lineEnd) return null; // backslash escape -> fallback
-
-    let contentEnd = lineEnd;
     if (nextCR !== -1 && nextCR < i) nextCR = text.indexOf('\r', i);
-    if (nextCR !== -1 && nextCR < lineEnd) {
-      if (nextCR === lineEnd - 1 && nlPos !== -1) {
-        contentEnd = lineEnd - 1;
-      } else {
-        return null; // standalone CR -> fallback
-      }
+    if (nextLF !== -1 && nextLF < i) nextLF = text.indexOf('\n', i);
+    let contentEnd;
+    let nextLineStart;
+    if (nextCR !== -1 && (nextLF === -1 || nextCR < nextLF)) {
+      contentEnd = nextCR;
+      nextLineStart = nextCR + 1 === nextLF ? nextLF + 1 : nextCR + 1;
+    } else if (nextLF !== -1) {
+      contentEnd = nextLF;
+      nextLineStart = nextLF + 1;
+    } else {
+      contentEnd = len;
+      nextLineStart = len;
     }
-    i = nlPos === -1 ? len : nlPos + 1;
+    const hasLineBackslash = nextBackslash !== -1 && nextBackslash < contentEnd;
 
-    // Match deepest cached dot-terminated open container prefix before scanning key.
+    let keyEnd;
+    let valStart = 0;
+    let valEnd = 0;
+    let hasDecodedVal = false;
+    let decodedVal = '';
     let matchedDepth = 0;
     let scanStart = keyStart;
-    if (depth > 1) {
-      const maxLineLen = contentEnd - keyStart;
-      for (let d = depth - 1; d > 0; d--) {
-        const cutLen = frameCutLen[d];
-        if (cutLen > 0 && cutLen < maxLineLen
-          && text.charCodeAt(keyStart + cutLen - 1) === 46
-          && text.charCodeAt(keyStart + cutLen - 2) === text.charCodeAt(prevKeyStart + cutLen - 2)
-          && regionMatches(text, prevKeyStart, keyStart, cutLen - 2)) {
-          matchedDepth = d;
-          scanStart = keyStart + cutLen;
+    let hasSpecial = false;
+
+    if (!hasLineBackslash) {
+      i = nextLineStart;
+
+      // Match deepest cached dot-terminated open container prefix before scanning key.
+      matchedDepth = matchPrefix(keyStart, contentEnd - keyStart);
+      if (matchedDepth > 0) scanStart = keyStart + frameCutLen[matchedDepth];
+
+      let k = scanStart;
+      while (k < contentEnd) {
+        const c = text.charCodeAt(k);
+        if (c === 61 || c === 58 || c === 32 || c === 9 || c === 12) break;
+        if (c === 46 || c === 91 || c === 93) hasSpecial = true;
+        k++;
+      }
+      keyEnd = k;
+      if (keyEnd === keyStart) return null; // missing key -> fallback for exact syntax error
+
+      while (k < contentEnd && isInlineWs(text.charCodeAt(k))) k++;
+      if (k < contentEnd && (text.charCodeAt(k) === 61 || text.charCodeAt(k) === 58)) {
+        k++;
+        while (k < contentEnd && isInlineWs(text.charCodeAt(k))) k++;
+      }
+      valStart = k;
+      valEnd = contentEnd;
+    } else {
+      let k = keyStart;
+      while (k < contentEnd) {
+        const c = text.charCodeAt(k);
+        if (c === 61 || c === 58 || c === 32 || c === 9 || c === 12 || c === 92) break;
+        k++;
+      }
+
+      if (k < contentEnd && text.charCodeAt(k) === 92) {
+        // Escaped key (or line continuation inside/after key) decoded locally without discarding prior output.
+        i = keyStart;
+        const keyChars = [];
+        const keyEscs = [];
+        const keyPos = [];
+        while (i < len) {
+          const code = text.charCodeAt(i);
+          if (isLineBreak(code) || isInlineWs(code) || code === 61 || code === 58) break;
+          if (code === 92) {
+            const slashPos = i;
+            const decoded = decodeEscapeLocal();
+            if (decoded === INVALID_ESCAPE) return null;
+            if (decoded === null) break;
+            if (decoded === CONTINUATION) continue;
+            keyChars.push(decoded);
+            keyEscs.push(true);
+            keyPos.push(slashPos);
+          } else {
+            keyChars.push(text[i]);
+            keyEscs.push(false);
+            keyPos.push(i);
+            i++;
+          }
+        }
+        if (keyChars.length === 0) return null;
+        const val = decodeSeparatorAndValue();
+        if (val === INVALID_ESCAPE) return null;
+
+        let segCount;
+        try {
+          segCount = parseEscapedKeySegments(keyChars, keyEscs, keyPos, keyStart, text, escSegTypes, escSegValues);
+        } catch {
+          return null;
+        }
+        if (segCount === 0 || segCount > MAX_PATH_DEPTH) return null;
+
+        if (depth === 0) {
+          openFrame(escSegTypes[0] === 1, false);
+          frameCutLen[0] = 0;
+        }
+
+        let match = 0;
+        const maxMatch = Math.min(depth - 1, segCount - 1);
+        while (match < maxMatch) {
+          const childIsArray = escSegTypes[match + 1] === 1;
+          if (frameIsArray[match + 1] !== childIsArray) break;
+          if (frameIsArray[match]) {
+            if (escSegTypes[match] !== 1 || escSegValues[match] !== frameNextIdx[match] - 1) break;
+          } else {
+            if (escSegTypes[match] !== 0) break;
+            const curStr = escSegValues[match];
+            const prevStr = frameLastKeyStr[match];
+            if (prevStr !== null) {
+              if (prevStr !== curStr) break;
+            } else {
+              const prevS = frameLastKeyStart[match];
+              const prevE = frameLastKeyEnd[match];
+              if (prevE - prevS !== curStr.length || text.slice(prevS, prevE) !== curStr) break;
+            }
+          }
+          match++;
+        }
+
+        closeToDepth(match + 1);
+
+        for (let s = match; s < segCount; s++) {
+          const isLast = s === segCount - 1;
+          const isArrFrame = frameIsArray[s];
+          if (isArrFrame) {
+            if (escSegTypes[s] !== 1) return null;
+            if (escSegValues[s] !== frameNextIdx[s]) return null;
+            frameNextIdx[s]++;
+            if (!isYaml) {
+              if (frameCount[s] > 0) { reserve(1); output[used++] = 44; }
+              if (pretty) writeNewlineIndent(s + 1);
+            } else {
+              writeSpaces(s * 2);
+              reserve(1);
+              output[used++] = 45;
+            }
+            frameCount[s]++;
+          } else {
+            if (escSegTypes[s] !== 0) return null;
+            const kStr = escSegValues[s];
+            const kLen = kStr.length;
+            const k0 = kLen > 0 ? kStr.charCodeAt(0) : -1;
+            if (kLen === 9 && k0 === 95 && kStr === '__proto__') return null;
+            if (k0 >= 48 && k0 <= 57 && isArrayIndexRangeProps(kStr, 0, kLen)) return null;
+            if (!recordDecodedKey(s, kStr)) return null;
+            frameLastKeyStart[s] = -1;
+            frameLastKeyEnd[s] = -1;
+            frameLastKeyStr[s] = kStr;
+            if (!emitDecodedObjectKey(s, kStr)) return null;
+            frameCount[s]++;
+          }
+
+          if (!isLast) {
+            const nextIsArray = escSegTypes[s + 1] === 1;
+            const inlineFirst = isYaml && isArrFrame && !nextIsArray;
+            if (isYaml && !inlineFirst) {
+              reserve(1);
+              output[used++] = 10;
+            }
+            openFrame(nextIsArray, inlineFirst);
+            frameCutLen[s + 1] = -1;
+          } else {
+            emitDecodedLeafValue(val, s + 1);
+          }
+        }
+        continue;
+      }
+
+      // Plain key on this line; backslash appears only in separator continuation or value.
+      keyEnd = k;
+      if (keyEnd === keyStart) return null;
+      i = keyEnd;
+      decodedVal = decodeSeparatorAndValue();
+      if (decodedVal === INVALID_ESCAPE) return null;
+      hasDecodedVal = true;
+
+      matchedDepth = matchPrefix(keyStart, keyEnd - keyStart);
+      if (matchedDepth > 0) scanStart = keyStart + frameCutLen[matchedDepth];
+      for (let p = scanStart; p < keyEnd; p++) {
+        const c = text.charCodeAt(p);
+        if (c === 46 || c === 91 || c === 93) {
+          hasSpecial = true;
           break;
         }
       }
     }
-
-    let k = scanStart;
-    let hasSpecial = false;
-    while (k < contentEnd) {
-      const c = text.charCodeAt(k);
-      if (c === 61 || c === 58 || c === 32 || c === 9 || c === 12) break;
-      if (c === 46 || c === 91 || c === 93) hasSpecial = true;
-      k++;
-    }
-    const keyEnd = k;
-    if (keyEnd === keyStart) return null; // missing key -> fallback for exact syntax error
-
-    while (k < contentEnd && isInlineWs(text.charCodeAt(k))) k++;
-    if (k < contentEnd && (text.charCodeAt(k) === 61 || text.charCodeAt(k) === 58)) {
-      k++;
-      while (k < contentEnd && isInlineWs(text.charCodeAt(k))) k++;
-    }
-    const valStart = k;
-    const valEnd = contentEnd;
 
     // Ultra-fast sibling leaf path: same open object frame, no '.', '[', ']' in leaf suffix.
     if (!hasSpecial && matchedDepth === depth - 1 && depth > 0 && !frameIsArray[matchedDepth] && keyEnd > scanStart) {
@@ -1478,9 +1831,11 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
       if (!recordKey(d, scanStart, keyEnd)) return null;
       frameLastKeyStart[d] = scanStart;
       frameLastKeyEnd[d] = keyEnd;
+      frameLastKeyStr[d] = null;
       if (!emitObjectKey(d, scanStart, keyEnd)) return null;
       frameCount[d]++;
-      emitLeafValue(valStart, valEnd);
+      if (hasDecodedVal) emitDecodedLeafValue(decodedVal, d + 1);
+      else emitLeafValue(valStart, valEnd);
       continue;
     }
 
@@ -1577,11 +1932,16 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
         if (segIsIndex[match] !== 1 || segIndex[match] !== frameNextIdx[match] - 1) break;
       } else {
         if (segIsIndex[match] !== 0) break;
-        const prevS = frameLastKeyStart[match];
-        const prevE = frameLastKeyEnd[match];
         const curS = segStart[match];
         const curE = segEnd[match];
-        if (prevE - prevS !== curE - curS || !regionMatches(text, prevS, curS, curE - curS)) break;
+        const prevStr = frameLastKeyStr[match];
+        if (prevStr !== null) {
+          if (prevStr.length !== curE - curS || text.slice(curS, curE) !== prevStr) break;
+        } else {
+          const prevS = frameLastKeyStart[match];
+          const prevE = frameLastKeyEnd[match];
+          if (prevE - prevS !== curE - curS || !regionMatches(text, prevS, curS, curE - curS)) break;
+        }
       }
       match++;
     }
@@ -1617,6 +1977,7 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
         if (!recordKey(s, kS, kE)) return null; // duplicate / out-of-order / conflict -> fallback
         frameLastKeyStart[s] = kS;
         frameLastKeyEnd[s] = kE;
+        frameLastKeyStr[s] = null;
         if (!emitObjectKey(s, kS, kE)) return null;
         frameCount[s]++;
       }
@@ -1630,7 +1991,8 @@ function tryStreamProperties(text, { mode, indentUnit = null, inferTypes = true,
         }
         openFrame(nextIsArray, inlineFirst);
       } else {
-        emitLeafValue(valStart, valEnd);
+        if (hasDecodedVal) emitDecodedLeafValue(decodedVal, s + 1);
+        else emitLeafValue(valStart, valEnd);
       }
     }
 

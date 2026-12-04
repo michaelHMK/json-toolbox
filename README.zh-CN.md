@@ -137,7 +137,7 @@ python3 scripts/build_release.py --check
 
 ### 性能验证
 
-运行 `npm run bench` 测量确定性数据集下的格式化、压缩、搜索与对比性能。比较结果时，应在相同环境下串行运行基准。`npm run bench:budget` 使用 25 MiB 数据集、取三次测量的中位数，要求格式化/压缩耗时不超过原生 parse/stringify 的 3 倍；CI 会运行此检查。
+运行 `npm run bench` 测量确定性数据集下的格式化、压缩、搜索、对比与 YAML、Properties 转换性能。比较结果时，应在相同环境下串行运行基准。`npm run bench:budget` 使用 25 MiB 数据集（YAML 解析使用 5 MiB）取三次测量的中位数，检查格式化/压缩、JSON/YAML 与 Properties 转换（含转义与 CR 换行检查）的耗时预算；CI 会运行此检查。
 
 格式化基准的每项操作在独立进程中运行。峰值 RSS 包含进程基线、样本生成和 V8 内存，不能视为应用保留内存，也不能据此推算整个页面的内存与输入大小之比。
 

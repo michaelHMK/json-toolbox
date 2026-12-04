@@ -4,13 +4,13 @@
   "type": "module",
   "scripts": {
     "test": "node --test && python3 -m unittest discover -s tests -p 'test_*.py'",
-    "bench": "node --expose-gc bench/format.mjs && node --expose-gc bench/search.mjs && node --expose-gc bench/diff.mjs",
+    "bench": "node --expose-gc bench/format.mjs && node --expose-gc bench/search.mjs && node --expose-gc bench/diff.mjs && node --expose-gc bench/yaml.mjs --size-mib=5 --yaml-size-mib=2 && node --expose-gc bench/properties.mjs --size-mib=5",
     "check:release": "python3 scripts/build_release.py --check",
     "build:release": "python3 scripts/build_release.py",
     "generate:icons": "python3 scripts/gen_icons.py",
     "generate:store-assets": "node scripts/store-assets/generate.mjs",
     "clean:store-assets": "node scripts/store-assets/clean.mjs",
     "bench:performance": "node bench/performance.mjs",
-    "bench:budget": "node --expose-gc bench/format.mjs --size-mib=25 --samples=3 --assert-ratio=3"
+    "bench:budget": "node --expose-gc bench/format.mjs --size-mib=25 --samples=3 --assert-ratio=3 && node --expose-gc bench/yaml.mjs --size-mib=25 --yaml-size-mib=5 --samples=3 --assert-ratio=3 && node --expose-gc bench/properties.mjs --size-mib=25 --samples=3 --assert-ratio=3"
   }
 }

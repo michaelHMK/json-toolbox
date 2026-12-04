@@ -137,7 +137,7 @@ See [AGENTS.md](AGENTS.md#测试维护) for test ownership and maintenance rules
 
 ### Performance Checks
 
-Run `npm run bench` for deterministic formatting, minifying, search, and diff benchmarks. Compare runs sequentially in the same environment. `npm run bench:budget` uses the median of three samples on 25 MiB fixtures and requires formatting/minifying time to stay within 3 times native parse/stringify time; CI runs this check.
+Run `npm run bench` for deterministic formatting, minifying, search, diff, YAML, and Properties benchmarks. Compare runs sequentially in the same environment. `npm run bench:budget` uses the median of three samples on 25 MiB fixtures (5 MiB for YAML parsing) and verifies formatting/minifying, JSON/YAML, and Properties conversions (including escape and CR line-ending checks) against their performance budgets; CI runs this check.
 
 The formatting benchmark runs each operation in a separate process. Peak RSS includes the process baseline, fixture generation, and V8 memory; it does not measure retained application memory or establish a whole-page memory-to-input ratio.
 
