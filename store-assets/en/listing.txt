@@ -14,7 +14,7 @@ Format, browse and JSONC / JSON5
 - Explore a collapsible virtual tree with level expansion, key/value search, match navigation and one-click copy.
 
 JSON <-> YAML conversion
-- Convert JSON to YAML 1.2 (clean quoting, multiline block scalars and preserved number precision) or YAML back to JSON in dedicated two-way views.
+- Convert JSON to YAML 1.2 (clean quoting, multiline block scalars and preserved number precision) or YAML back to JSON in the Format Converter.
 - Parse multi-document YAML streams into a JSON array while protecting against circular or oversized aliases.
 - Swap conversion direction without leaving your workspace.
 
@@ -24,7 +24,7 @@ Webpage JSON, auto-format and right-click menu
 - Optional "Auto-format JSON pages" switch in the sidebar is OFF by default and requests optional host access only when turned on, with Raw / Formatted view toggle, Copy, "Open in JSON Toolbox" and an optional text/plain sub-option.
 
 Import local files
-- Across all seven tool pages, choose a file or drag and drop into an input pane.
+- Across all five tool pages, choose a file or drag and drop into an input pane.
 - Import UTF-8 files one at a time (.json up to 50 MiB across JSON/Compare tools; .yaml / .yml up to 10 MiB on YAML -> JSON). Processing starts automatically after import.
 - Large files or pasted/dropped long text open directly in the editor where you can inspect, edit and copy the full content.
 
@@ -40,7 +40,7 @@ Compare JSON
 
 Appearance
 - Choose Normal, Eye Comfort or Dark from the sidebar with miniature previews (Normal is default), shared across pages including the embedded page viewer.
-- Only theme preference and the optional text/plain auto-format toggle are saved locally; inputs and results are never persisted.
+- The extension saves interface preferences locally, including the theme, sidebar state and optional text/plain auto-format setting. Inputs and results are never persisted.
 
 Privacy
 All processing happens locally in your browser with no data collection, uploads, network requests, remote code, ads or tracking. Zero website permissions are requested by default. Right-click actions run only on the active tab when clicked, and optional auto-format reads pages whose content is JSON only while enabled in memory without storing page content.
