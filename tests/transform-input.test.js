@@ -308,3 +308,65 @@ test('YAML and Properties inputs enforce their caps on import and on oversized i
   assert.equal(hugePropsPage.get('error').hidden, false);
   assert.match(hugePropsPage.get('error').textContent, /errPropertiesInputTooLarge/);
 });
+
+test('direction swap preserves original input and output on oversized or failed reverse conversion and never overwrites newer edits', async () => {
+  // 1. Valid >10 MiB JSON -> >10 MiB YAML: swap rejects before mutating mode, input, or output.
+  const page = setup('toYaml');
+  const oversizedJson = '{"a":"' + 'x'.repeat(YAML_MAX_INPUT_BYTES) + '"}';
+  page.textInput.setText(oversizedJson);
+  await page.runTransform();
+  const yamlOutput = page.getOutput();
+  assert.ok(yamlOutput.length > YAML_MAX_INPUT_BYTES);
+  const requestsBeforeSwap = page.requests.length;
+
+  await page.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(page.getAction(), 'toYaml');
+  assert.equal(page.textInput.getText(), oversizedJson);
+  assert.equal(page.getOutput(), yamlOutput);
+  assert.equal(page.requests.length, requestsBeforeSwap, 'reverse byte limit must reject before sending to Worker');
+  assert.equal(page.get('error').hidden, false);
+  assert.equal(page.get('error').textContent, 'errYamlInputTooLarge');
+
+  // 2. Reverse conversion failure under the byte cap (array index > 10,000) keeps mode, input, and output intact.
+  const propsPage = setup('jsonToProperties');
+  const longArrayJson = '[' + Array.from({ length: 10002 }, (_, i) => i).join(',') + ']';
+  propsPage.textInput.setText(longArrayJson);
+  await propsPage.runTransform();
+  const propsOutput = propsPage.getOutput();
+  assert.ok(propsOutput.includes('[10001]=10001'));
+
+  await propsPage.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(propsPage.getAction(), 'jsonToProperties');
+  assert.equal(propsPage.textInput.getText(), longArrayJson);
+  assert.equal(propsPage.getOutput(), propsOutput);
+  assert.equal(propsPage.get('error').hidden, false);
+  assert.match(propsPage.get('error').textContent, /errPropertiesArrayIndexLimit/);
+
+  // 3. Converting A then editing input to B swaps using B instead of overwriting B with A's stale output.
+  const editPage = setup('toYaml');
+  editPage.get('input').value = '{"old":1}';
+  editPage.get('input').events.input();
+  await editPage.runTransform();
+  assert.equal(editPage.getOutput(), 'old: 1\n');
+
+  editPage.get('input').value = 'fresh: 2';
+  editPage.get('input').events.input();
+  await editPage.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(editPage.getAction(), 'fromYaml');
+  assert.equal(editPage.textInput.getText(), 'fresh: 2');
+  assert.equal(editPage.getOutput(), '{\n  "fresh": 2\n}');
+
+  // 4. Editing inside the large editor also invalidates stale output for swap.
+  const largeEditPage = setup('escape');
+  largeEditPage.textInput.setText(largeText);
+  await largeEditPage.runTransform();
+  largeEditPage.get('input-editor').editor.replace(0, largeEditPage.get('input-editor').editor.length, '"hello\\nworld"');
+  await largeEditPage.get('btn-swap-direction').click();
+  await flush();
+  assert.equal(largeEditPage.getAction(), 'unescape');
+  assert.equal(largeEditPage.textInput.getText(), '"hello\\nworld"');
+  assert.equal(largeEditPage.getOutput(), 'hello\nworld');
+});

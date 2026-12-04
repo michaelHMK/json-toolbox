@@ -1,6 +1,6 @@
 import { initializePage } from '../shared/page.js';
 import { t } from '../shared/i18n.js';
-import { hasNonWhitespace } from '../core/text-lines.js';
+import { hasNonWhitespace, exceedsUtf8Bytes } from '../core/text-lines.js';
 import { createTaskRunner } from '../shared/worker-client.js';
 import { createSessionGuard } from '../shared/session-guard.js';
 import { createFeedback, createBusyFeedback, taskErrorMessage } from '../shared/feedback.js';
@@ -242,6 +242,7 @@ if (availableModes) {
 
 let outputText = '';
 let hasOutput = false;
+let outputInputVersion = -1;
 const guard = createSessionGuard();
 
 const runTask = createTaskRunner({
@@ -328,6 +329,7 @@ function syncModeUi() {
 function clearOutput() {
   outputText = '';
   hasOutput = false;
+  outputInputVersion = -1;
   outputView.clear();
   hideError();
   setStatus('');
@@ -364,40 +366,66 @@ function hasRunInput(mode, text) {
   return MODE_CONFIG[mode].needsWhitespaceCheck ? hasNonWhitespace(text) : text.length > 0;
 }
 
-async function runTransform() {
-  const currentAction = action;
-  const config = MODE_CONFIG[currentAction];
-  const text = textInput.getText();
-  if (!hasRunInput(currentAction, text)) {
-    showError(t(config.emptyErrorKey));
-    return;
+function reverseInputLimitError(mode, text) {
+  const fromFormat = MODE_CONFIG[mode]?.fromFormat;
+  if (fromFormat === 'yaml' && exceedsUtf8Bytes(text, YAML_MAX_INPUT_BYTES)) {
+    return 'errYamlInputTooLarge';
   }
-  hideError();
-  runTask.cancel({ onlyIfBusy: true });
-  const version = guard.advance();
-  const payload = {
+  if (fromFormat === 'properties' && exceedsUtf8Bytes(text, PROPERTIES_MAX_INPUT_BYTES)) {
+    return 'errPropertiesInputTooLarge';
+  }
+  return null;
+}
+
+function buildTransformPayload(mode, text) {
+  const config = MODE_CONFIG[mode];
+  return {
     text,
     retainSearch: false,
     includeTextIndex: true,
     ...(config.showIndent && indentEl ? { indent: indentEl.value || '2' } : {}),
     ...(config.showInferTypes ? { inferTypes: inferTypesEl ? inferTypesEl.checked !== false : true } : {}),
   };
-  const res = await runTask(currentAction, payload, { key: 'transform' });
-  if (res.cancelled) return;
-  if (!guard.isCurrent(version)) return;
-  if (!res.ok) {
-    if (res.code === 'PROPERTIES_NON_CONTAINER') showError(taskErrorMessage(res));
-    else if (currentAction === 'minify' || config.fromFormat === 'json') showParseError(text, res);
-    else if (config.fromFormat === 'yaml') showParseError(text, res, 'errYamlParseFailed');
-    else if (config.fromFormat === 'properties') showParseError(text, res, 'errPropertiesParseFailed');
-    else if (currentAction === 'unescape') showParseError(text, res, 'errUnescapeFailed');
-    else showError(taskErrorMessage(res));
+}
+
+function reportTransformError(mode, text, res, { selectInput = true } = {}) {
+  const config = MODE_CONFIG[mode];
+  if (
+    res.code === 'PROPERTIES_NON_CONTAINER'
+    || res.code === 'YAML_INPUT_TOO_LARGE'
+    || res.code === 'PROPERTIES_INPUT_TOO_LARGE'
+  ) {
+    showError(taskErrorMessage(res));
     return;
   }
+  let prefixKey = null;
+  if (mode === 'minify' || config.fromFormat === 'json') prefixKey = 'errParseFailed';
+  else if (config.fromFormat === 'yaml') prefixKey = 'errYamlParseFailed';
+  else if (config.fromFormat === 'properties') prefixKey = 'errPropertiesParseFailed';
+  else if (mode === 'unescape') prefixKey = 'errUnescapeFailed';
+  if (!prefixKey) {
+    showError(taskErrorMessage(res));
+    return;
+  }
+  if (selectInput) {
+    showParseError(text, res, prefixKey);
+    return;
+  }
+  const detail = taskErrorMessage(res);
+  let message = t(prefixKey);
+  if (typeof res.line === 'number') {
+    message += t('errLineCol', [String(res.line), String(res.column)]);
+  }
+  showError(message + detail);
+}
+
+function applyTransformSuccess(mode, res, sourceVersion) {
+  const config = MODE_CONFIG[mode];
   outputText = res.result.text;
   hasOutput = true;
+  outputInputVersion = sourceVersion;
   outputView.setText(outputText, res.result.lineIndex);
-  if (currentAction === 'minify') {
+  if (mode === 'minify') {
     let status = t('statusMinified', [outputText.length.toLocaleString(), String(res.duration)]);
     if (res.result.lenient) status += ' · ' + t('statusLenientParsed');
     setStatus(status);
@@ -416,8 +444,31 @@ async function runTransform() {
     if (res.result.lenient) status += ' · ' + t('statusLenientParsed');
     setStatus(status);
   } else {
-    setStatus(t(currentAction === 'escape' ? 'statusEscaped' : 'statusUnescaped', [outputText.length.toLocaleString(), String(res.duration)]));
+    setStatus(t(mode === 'escape' ? 'statusEscaped' : 'statusUnescaped', [outputText.length.toLocaleString(), String(res.duration)]));
   }
+}
+
+async function runTransform() {
+  const currentAction = action;
+  const config = MODE_CONFIG[currentAction];
+  const text = textInput.getText();
+  const sourceVersion = textInput.version;
+  if (!hasRunInput(currentAction, text)) {
+    showError(t(config.emptyErrorKey));
+    return;
+  }
+  hideError();
+  runTask.cancel({ onlyIfBusy: true });
+  const version = guard.advance();
+  const res = await runTask(currentAction, buildTransformPayload(currentAction, text), { key: 'transform' });
+  if (res.cancelled) return;
+  if (!guard.isCurrent(version)) return;
+  if (!res.ok) {
+    outputInputVersion = -1;
+    reportTransformError(currentAction, text, res);
+    return;
+  }
+  applyTransformSuccess(currentAction, res, sourceVersion);
 }
 
 async function doCopy() {
@@ -492,21 +543,54 @@ function fillSample() {
   runTransform();
 }
 
-function doSwapDirection() {
+async function doSwapDirection() {
   const opposite = MODE_CONFIG[action]?.opposite;
   if (!opposite) return;
-  const hadOutput = hasOutput;
-  const carried = hadOutput ? outputText : textInput.getText();
-  setMode(opposite);
-  if (hadOutput) {
+  const carryOutput = hasOutput && outputInputVersion === textInput.version;
+  if (!carryOutput) {
+    const current = textInput.getText();
+    setMode(opposite);
+    if (!hasRunInput(action, current)) return;
+    if (current.length > LARGE_INPUT_THRESHOLD) {
+      guard.defer(() => { void runTransform(); });
+    } else {
+      void runTransform();
+    }
+    return;
+  }
+
+  const carried = outputText;
+  if (!hasRunInput(opposite, carried)) {
+    setMode(opposite);
     textInput.setText(carried);
+    return;
   }
-  if (!hasRunInput(action, carried)) return;
-  if (carried.length > LARGE_INPUT_THRESHOLD) {
-    guard.defer(() => { void runTransform(); });
-  } else {
-    void runTransform();
+
+  const limitErrorKey = reverseInputLimitError(opposite, carried);
+  if (limitErrorKey) {
+    guard.advance();
+    runTask.cancel({ onlyIfBusy: true });
+    showError(t(limitErrorKey));
+    return;
   }
+
+  // Validate and run the reverse conversion before mutating mode/input/output so
+  // failures or cancellations preserve the original input and existing output.
+  hideError();
+  runTask.cancel({ onlyIfBusy: true });
+  const version = guard.advance();
+  const res = await runTask(opposite, buildTransformPayload(opposite, carried), { key: 'transform' });
+  if (res.cancelled) return;
+  if (!guard.isCurrent(version)) return;
+  if (!res.ok) {
+    reportTransformError(opposite, carried, res, { selectInput: false });
+    return;
+  }
+  action = opposite;
+  fileImport.reset();
+  syncModeUi();
+  textInput.setText(carried);
+  applyTransformSuccess(opposite, res, textInput.version);
 }
 
 function rerunIfActive() {

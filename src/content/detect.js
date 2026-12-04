@@ -16,9 +16,74 @@
   const SMALL_PARSE_LIMIT = 256 * 1024;
   const MAX_TRANSFER_BYTES = 50 * 1024 * 1024;
   const TRANSFER_CHUNK_SIZE = 8 * 1024 * 1024;
+  const TRANSFER_TTL_MS = 5 * 60 * 1000;
   const TRANSFER_PORT_NAME = 'json-toolbox-transfer';
+  const TRANSFER_HOLDER_PORT_NAME = 'json-toolbox-transfer-holder';
   const HOST_ID = 'json-toolbox-viewer-host';
   const STORAGE_PLAIN_TEXT_KEY = 'formatPlainText';
+  const heldTransfers = new Map();
+  let holderListenerInstalled = false;
+
+  function createHoldId() {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function dropHeldTransfer(holdId) {
+    const entry = heldTransfers.get(holdId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    heldTransfers.delete(holdId);
+  }
+
+  function installTransferHolder() {
+    if (holderListenerInstalled || typeof chrome === 'undefined' || !chrome.runtime?.onConnect) return;
+    holderListenerInstalled = true;
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port?.name !== TRANSFER_HOLDER_PORT_NAME || port.sender?.tab) return;
+      let closed = false;
+      port.onDisconnect?.addListener(() => { closed = true; });
+      port.onMessage?.addListener((message) => {
+        if (closed || !message || typeof message.holdId !== 'string') return;
+        if (message.type === 'RELEASE') {
+          dropHeldTransfer(message.holdId);
+          try { port.postMessage({ type: 'RELEASED' }); } catch {}
+          return;
+        }
+        if (message.type === 'PULL') {
+          const entry = heldTransfers.get(message.holdId);
+          if (!entry) {
+            try { port.postMessage({ type: 'ERROR' }); } catch {}
+            return;
+          }
+          const text = entry.text;
+          try {
+            for (let offset = 0; offset < text.length;) {
+              if (closed) return;
+              let end = Math.min(text.length, offset + TRANSFER_CHUNK_SIZE);
+              if (end < text.length) {
+                const last = text.charCodeAt(end - 1);
+                if (last >= 0xd800 && last <= 0xdbff) end++;
+              }
+              port.postMessage({ type: 'CHUNK', chunk: text.slice(offset, end) });
+              offset = end;
+            }
+            if (!closed) port.postMessage({ type: 'END' });
+          } catch {
+            // Port closed mid-stream; retain text until explicit RELEASE or TTL.
+          }
+        }
+      });
+    });
+  }
+
+  function retainHeldTransfer(holdId, text) {
+    installTransferHolder();
+    dropHeldTransfer(holdId);
+    const timer = setTimeout(() => dropHeldTransfer(holdId), TRANSFER_TTL_MS);
+    timer?.unref?.();
+    heldTransfers.set(holdId, { text, timer });
+  }
 
   function exceedsUtf8Bytes(str, maxBytes) {
     if (str.length > maxBytes) return true;
@@ -44,31 +109,42 @@
     return false;
   }
 
-  function sendOpenInFormatter(rawText, onResponse) {
-    if (exceedsUtf8Bytes(rawText, MAX_TRANSFER_BYTES)) {
-      onResponse({ ok: false, reason: 'tooLarge' });
+  function checkHoldActive(holdId, callback) {
+    if (!chrome.runtime?.sendMessage) {
+      callback(false);
       return;
     }
-    if (rawText.length <= TRANSFER_CHUNK_SIZE || !chrome.runtime?.connect) {
-      chrome.runtime.sendMessage({ type: 'OPEN_IN_FORMATTER', text: rawText }, (response) => {
-        void chrome.runtime?.lastError;
-        onResponse(response);
+    try {
+      chrome.runtime.sendMessage({ type: 'CHECK_HOLD', holdId }, (response) => {
+        const failed = Boolean(chrome.runtime?.lastError);
+        callback(!failed && Boolean(response?.active));
       });
+    } catch {
+      callback(false);
+    }
+  }
+
+  function sendChunkedOpenAttempt(rawText, holdId, callback) {
+    let port;
+    try {
+      port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
+    } catch {
+      callback(null, true);
       return;
     }
-    const port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
     let settled = false;
-    const finish = (response) => {
+    const finish = (response, disconnected) => {
       if (settled) return;
       settled = true;
       try { port.disconnect(); } catch {}
-      onResponse(response);
+      callback(response, disconnected);
     };
     port.onMessage.addListener((message) => {
-      if (message?.type === 'RESULT') finish(message);
+      if (message?.type === 'RESULT') finish(message, false);
     });
     port.onDisconnect.addListener(() => {
-      finish({ ok: false });
+      void chrome.runtime?.lastError;
+      finish(null, true);
     });
     try {
       for (let offset = 0; offset < rawText.length;) {
@@ -80,10 +156,57 @@
         port.postMessage({ type: 'CHUNK', chunk: rawText.slice(offset, end) });
         offset = end;
       }
-      port.postMessage({ type: 'OPEN' });
+      port.postMessage({ type: 'OPEN', holdId });
     } catch {
-      finish({ ok: false });
+      finish(null, true);
     }
+  }
+
+  function sendOpenAttempt(rawText, holdId, callback) {
+    if (rawText.length <= TRANSFER_CHUNK_SIZE || !chrome.runtime?.connect) {
+      try {
+        chrome.runtime.sendMessage({ type: 'OPEN_IN_FORMATTER', text: rawText, holdId }, (response) => {
+          const failed = Boolean(chrome.runtime?.lastError);
+          callback(failed ? null : response, failed || !response);
+        });
+      } catch {
+        callback(null, true);
+      }
+      return;
+    }
+    sendChunkedOpenAttempt(rawText, holdId, callback);
+  }
+
+  function sendOpenInFormatter(rawText, onResponse) {
+    if (exceedsUtf8Bytes(rawText, MAX_TRANSFER_BYTES)) {
+      onResponse({ ok: false, reason: 'tooLarge' });
+      return;
+    }
+    const holdId = createHoldId();
+    retainHeldTransfer(holdId, rawText);
+
+    const runAttempt = (attempt) => {
+      sendOpenAttempt(rawText, holdId, (response, disconnected) => {
+        if (!disconnected) {
+          if (!response?.ok || !response.awaitingAck) dropHeldTransfer(holdId);
+          onResponse(response);
+          return;
+        }
+        checkHoldActive(holdId, (active) => {
+          if (active) {
+            onResponse({ ok: true, awaitingAck: true });
+            return;
+          }
+          if (attempt === 0) {
+            setTimeout(() => runAttempt(1), 100);
+            return;
+          }
+          dropHeldTransfer(holdId);
+          onResponse({ ok: false });
+        });
+      });
+    };
+    runAttempt(0);
   }
 
   function normalizeMime(contentType) {

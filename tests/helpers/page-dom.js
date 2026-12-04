@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { createTreeModel, MODEL_OPTIONS } from '../../src/core/tree-model.js';
 import { appendJsonPath, PATH_SEP, createChildPathIndex } from '../../src/core/json-path.js';
 import { PREVIEW_LIMIT, previewPrefix } from '../../src/core/preview.js';
-import { createPlainTextRows, createDiffTextRows, safeTextWindow, hasNonWhitespace } from '../../src/core/text-lines.js';
+import { createPlainTextRows, createDiffTextRows, safeTextWindow, hasNonWhitespace, exceedsUtf8Bytes } from '../../src/core/text-lines.js';
 import { createSessionGuard } from '../../src/shared/session-guard.js';
 import { createDocumentSession } from '../../src/shared/document-session.js';
 import { createComparisonSession } from '../../src/shared/comparison-session.js';
@@ -237,7 +237,7 @@ export function loadPage(name, {
     appendJsonPath, createChildPathIndex, createTreeModel, MODEL_OPTIONS,
     PREVIEW_LIMIT, previewPrefix,
     PATH_SEP,
-    createPlainTextRows, createDiffTextRows, safeTextWindow, hasNonWhitespace,
+    createPlainTextRows, createDiffTextRows, safeTextWindow, hasNonWhitespace, exceedsUtf8Bytes,
     getComputedStyle: () => ({ lineHeight: '21px', fontSize: '13px', font: '13px monospace', fontFamily: 'monospace', paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
     requestAnimationFrame: (callback) => setTimeout(callback, 0),
     cancelAnimationFrame: clearTimeout,

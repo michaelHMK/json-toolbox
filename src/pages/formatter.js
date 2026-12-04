@@ -452,51 +452,95 @@ textInput.bindEvents({
 
 const SELECTION_PREFIX = 'selection:';
 const TRANSFER_PORT_NAME = 'json-toolbox-transfer';
+const CLAIM_RETRY_DELAYS_MS = [100, 250, 500];
 
-function claimPendingTransfer(token) {
-  if (typeof chrome === 'undefined') return Promise.resolve(null);
-  if (chrome.runtime?.connect) {
-    return new Promise((resolve) => {
-      let port;
-      try {
-        port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
-      } catch {
-        resolve(null);
-        return;
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function claimTransferViaPort(token) {
+  return new Promise((resolve) => {
+    let port;
+    try {
+      port = chrome.runtime.connect({ name: TRANSFER_PORT_NAME });
+    } catch {
+      resolve({ ok: false, retryable: true });
+      return;
+    }
+    const chunks = [];
+    let settled = false;
+    let acked = false;
+    let closeTimer = null;
+    const closePort = () => {
+      if (closeTimer !== null) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
       }
-      const chunks = [];
-      let settled = false;
-      const finish = (value) => {
-        if (settled) return;
-        settled = true;
-        try { port.disconnect(); } catch {}
-        resolve(value);
-      };
-      port.onMessage.addListener((message) => {
-        if (message?.type === 'CHUNK' && typeof message.chunk === 'string') {
-          chunks.push(message.chunk);
-        } else if (message?.type === 'END') {
-          const text = chunks.length === 1 ? chunks[0] : chunks.join('');
-          finish({ text, normalized: Boolean(message.normalized) });
-        } else if (message?.type === 'ERROR') {
-          finish(null);
-        }
-      });
-      port.onDisconnect.addListener(() => {
-        finish(null);
-      });
-      try {
-        port.postMessage({ type: 'CLAIM', token });
-      } catch {
-        finish(null);
+      try { port.disconnect(); } catch {}
+    };
+    const finish = (outcome, keepOpenForAck = false) => {
+      if (settled) return;
+      settled = true;
+      if (!keepOpenForAck) closePort();
+      resolve(outcome);
+    };
+    port.onMessage.addListener((message) => {
+      if (message?.type === 'CHUNK' && typeof message.chunk === 'string') {
+        chunks.push(message.chunk);
+      } else if (message?.type === 'END') {
+        const text = chunks.length === 1 ? chunks[0] : chunks.join('');
+        acked = true;
+        try { port.postMessage({ type: 'ACK', token }); } catch {}
+        closeTimer = setTimeout(closePort, 1000);
+        closeTimer?.unref?.();
+        finish({ ok: true, entry: { text, normalized: Boolean(message.normalized) } }, true);
+      } else if (message?.type === 'ACKED') {
+        closePort();
+      } else if (message?.type === 'ERROR') {
+        finish({ ok: false, retryable: Boolean(message.retryable) });
       }
     });
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime?.lastError;
+      if (acked) {
+        closePort();
+        return;
+      }
+      finish({ ok: false, retryable: true });
+    });
+    try {
+      port.postMessage({ type: 'CLAIM', token });
+    } catch {
+      finish({ ok: false, retryable: true });
+    }
+  });
+}
+
+async function claimPendingTransfer(token) {
+  if (typeof chrome === 'undefined') return null;
+  const maxAttempts = CLAIM_RETRY_DELAYS_MS.length + 1;
+  if (chrome.runtime?.connect) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const outcome = await claimTransferViaPort(token);
+      if (outcome.ok) return outcome.entry;
+      if (!outcome.retryable || attempt === maxAttempts - 1) return null;
+      await waitMs(CLAIM_RETRY_DELAYS_MS[attempt]);
+    }
+    return null;
   }
   if (chrome.runtime?.sendMessage) {
-    return chrome.runtime.sendMessage({ type: 'TAKE_TRANSFER', token })
-      .then((response) => (response?.ok ? response.entry : null), () => null);
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const response = await chrome.runtime.sendMessage({ type: 'TAKE_TRANSFER', token });
+        if (response?.ok) return response.entry;
+        return null;
+      } catch {
+        if (attempt === maxAttempts - 1) return null;
+        await waitMs(CLAIM_RETRY_DELAYS_MS[attempt]);
+      }
+    }
   }
-  return Promise.resolve(null);
+  return null;
 }
 
 async function checkPendingImport() {
@@ -516,11 +560,11 @@ async function checkPendingImport() {
   let entry = null;
   if (typeof chrome !== 'undefined' && chrome.storage?.session) {
     const stored = await chrome.storage.session.get(key);
-    await chrome.storage.session.remove(key);
     entry = stored?.[key] ?? null;
+    if (entry) await chrome.storage.session.remove(key);
   }
   if (!entry) {
-    // Handoffs beyond the 10 MiB session quota wait in the service worker's memory.
+    // Handoffs beyond the 10 MiB session quota wait in memory until acknowledged.
     entry = await claimPendingTransfer(token);
   }
   if (!entry || typeof entry.text !== 'string') {

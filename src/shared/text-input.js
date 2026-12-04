@@ -26,6 +26,7 @@ export function createTextInput(textarea, host, {
   let editor = null;
   let source = null;
   let notifyChange;
+  let version = 0;
   let modeVersion = 0;
   let syncingEditor = false;
   let loadingEditor = false;
@@ -35,6 +36,7 @@ export function createTextInput(textarea, host, {
   function edited() {
     if (syncingEditor) return;
     source = null;
+    version++;
     notifyChange?.();
   }
 
@@ -147,6 +149,7 @@ export function createTextInput(textarea, host, {
   }
 
   function setText(text) {
+    version++;
     // Keep the original line endings for Worker tasks until the first edit.
     if (text.length > threshold) {
       source = text;
@@ -180,6 +183,7 @@ export function createTextInput(textarea, host, {
     if (previous.length - (end - start) + text.length <= threshold) return false;
     event.preventDefault();
     const nextSource = previous.slice(0, start) + text + previous.slice(end);
+    version++;
     // Notify change synchronously so stale imports/tasks clear before auto-format runs.
     notifyChange?.();
     source = nextSource;
@@ -214,6 +218,7 @@ export function createTextInput(textarea, host, {
 
   return {
     setText, bindEvents, focus,
+    get version() { return version; },
     getText() { return source ?? (editor ? editor.getText() : textarea.value); },
     hasContent() {
       if (source !== null) return hasNonWhitespace(source);
