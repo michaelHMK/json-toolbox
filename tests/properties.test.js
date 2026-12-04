@@ -329,6 +329,7 @@ test('tryJsonToProperties matches emitProperties across wide upgrades, large arr
 });
 
 test('propertiesToJson and propertiesToYaml match full parser across streaming prefix cache and fallback edges', () => {
+  const crLines = Array.from({ length: 3000 }, (_, idx) => `svc.g${Math.floor(idx / 10)}.k${idx % 10}=v${idx}`);
   const validCases = [
     // Prefix-cache sibling leaves, array-of-objects transitions, >16 keys
     [
@@ -342,11 +343,59 @@ test('propertiesToJson and propertiesToYaml match full parser across streaming p
       'services.svc1.name=beta',
       ...Array.from({ length: 20 }, (_, idx) => `wide.k${idx}=${idx}`),
     ].join('\n'),
+    // Grouped prefix with value escapes (YAML block scalars, lone/paired surrogates, continuations, ASCII->UTF16 upgrade)
+    [
+      'grp.a.plain=ok',
+      'grp.a.tab=x\\ty',
+      'grp.a.block=line1\\nline2',
+      'grp.a.trailingSp=line1 \\nline2',
+      'grp.a.cr=line1\\rline2',
+      'grp.a.ff=a\\fb',
+      'grp.a.slash=a\\\\b',
+      'grp.a.leadSp=\\ leading',
+      'grp.a.wide=\\u4e2d\\u6587',
+      'grp.a.surrPair=\\ud83d\\ude00',
+      'grp.a.loneSurr=\\ud800',
+      'grp.a.contLf=first\\\n  second',
+      'grp.a.contCrlf=first\\\r\n  second',
+      'grp.a.contCr=first\\\r  second',
+      'grp.a.contSep \\\n  = ok',
+      'grp.a.contColon \\\r  : ok2',
+      'grp.a.contNum=1\\\n.20',
+      'grp.a.contBool=tru\\\n  e',
+      'grp.a.contNull=nu\\\r  ll',
+      'grp.a.even=keep\\\\',
+      'grp.a.next=ok',
+      'grp.a.odd=keep\\\\\\',
+      '  joined',
+      'grp.b.tail=eof\\',
+    ].join('\n'),
+    // Escaped keys mixed with plain keys, bracket keys, wide keys, continuations, and fallback cases
+    [
+      'logging.level.org\\.springframework\\.web=DEBUG',
+      'logging.level.plain=INFO',
+      'a.b.p=0',
+      'a.b.x\\.y.k1=1',
+      'a.b.x\\.y.k2=2',
+      'a.b[x.y].k3=3',
+      'a.b.q=4',
+      'a.z=5',
+      'wide.\\u4e2d\\u6587=ok',
+      'nl.key\\nline=1',
+      'split\\\n  .sub=1',
+      'k\\=1\\:2\\ 3=v',
+      'proto.\\u005f_proto__.safe=yes',
+      'idx.\\u0030=zero',
+      'dup.k=1',
+      'dup.\\u006b=2',
+      'arr[0].v=\\t1',
+    ].join('\n'),
     // Trailing empty key / empty segment right after cached prefix
     'a.b.c=1\na.b.=2\n',
     'a.b.c=1\na.b..d=2\n',
-    // Standalone CR ending a comment line
-    '# comment with CR\ra=1\rb=2',
+    // Standalone CR line endings with comments, empty lines, escapes, continuations, and mixed line breaks
+    '# comment with CR\r  ! bang CR\r\r\ra.b=1\ra.c=\\t2\ra.d\\.e=\\u4e2d\ra.cont=hi\\\r  there\rmixed.x=1\r\nmixed.y=2\nmixed.z=3\r',
+    crLines.join('\r'),
     // YAML key expanding past 1024 chars via control-char quoting
     `${'\x01'.repeat(200)}=1\n`,
     // Fallback cases: out-of-order merge, duplicate overwrite, sparse array, array-index key, __proto__
@@ -369,10 +418,33 @@ test('propertiesToJson and propertiesToYaml match full parser across streaming p
     }
   }
 
-  // Conflicts must still throw PROPERTIES_CONFLICT even after prefix-cache hit
-  for (const conflict of ['a.b.c=1\na.b=2\n', 'a.b.c=1\na.b.[0]=2\n', 'a.[0].x=1\na.b=2\n']) {
-    assert.throws(() => propertiesToJson(conflict), (err) => err.code === 'PROPERTIES_CONFLICT');
-    assert.throws(() => propertiesToYaml(conflict), (err) => err.code === 'PROPERTIES_CONFLICT');
+  // CR-only and LF-only multi-thousand-line fixtures must agree across all Properties entry points.
+  const crText = crLines.join('\r');
+  const lfText = crLines.join('\n');
+  assert.deepEqual(parseProperties(crText).data, parseProperties(lfText).data);
+  assert.equal(propertiesToJson(crText, { indent: '2' }).text, propertiesToJson(lfText, { indent: '2' }).text);
+  assert.equal(propertiesToYaml(crText).text, propertiesToYaml(lfText).text);
+  assert.equal(propertiesToJson('a=\\u4e2d\n', { indent: null }).text, '{"a":"中"}');
+
+  // Errors and conflicts must still report exact line/column across streaming escapes and CRs
+  const errorCases = [
+    ['incomplete unicode', 'a.b=1\na.c=\\u123\n', 'INVALID_PROPERTIES', 2, 5],
+    ['invalid unicode hex', 'a.b=1\na.c=x\\u12GZ\n', 'INVALID_PROPERTIES', 2, 6],
+    ['missing key with escaped value', 'a.b=1\n= val\\t1\n', 'INVALID_PROPERTIES', 2, 1],
+    ['plain vs escaped conflict', 'a.b=1\na.\\u0062.c=2\n', 'PROPERTIES_CONFLICT', 2, 1],
+    ['escaped object then scalar conflict', 'a.x\\.y.c=1\na.x\\.y=2\n', 'PROPERTIES_CONFLICT', 2, 1],
+    ['prefix cache conflict 1', 'a.b.c=1\na.b=2\n', 'PROPERTIES_CONFLICT', 2, 1],
+    ['prefix cache conflict 2', 'a.b.c=1\na.b.[0]=2\n', 'PROPERTIES_CONFLICT', 2, 1],
+    ['prefix cache conflict 3', 'a.[0].x=1\na.b=2\n', 'PROPERTIES_CONFLICT', 2, 1],
+  ];
+  for (const [label, src, code, line, col] of errorCases) {
+    for (const fn of [() => propertiesToJson(src), () => propertiesToYaml(src)]) {
+      assert.throws(
+        fn,
+        (err) => err.code === code && err.line === line && err.column === col,
+        `${label} (${code} ${line}:${col})`,
+      );
+    }
   }
 });
 

@@ -205,7 +205,7 @@ export function formatSingleLineString(str) {
   return quoteDoubleString(str);
 }
 
-export { quoteDoubleString };
+export { quoteDoubleString, canUseBlockScalar, emitBlockScalar };
 
 function canUseBlockScalar(str) {
   if (!str.includes('\n')) return false;
