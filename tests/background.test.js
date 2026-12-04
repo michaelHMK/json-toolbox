@@ -16,7 +16,14 @@ function sourceWithLimits({ session, transfer, chunk = 256 }) {
   return scaled;
 }
 
-function setupBackground({ executeScript, grantedOrigins = [], registeredScripts = [], limits = null } = {}) {
+function setupBackground({
+  executeScript,
+  grantedOrigins = [],
+  registeredScripts = [],
+  limits = null,
+  sessionStore = new Map(),
+  tabConnect = null,
+} = {}) {
   const listeners = {
     actionClicked: [],
     installed: [],
@@ -26,11 +33,11 @@ function setupBackground({ executeScript, grantedOrigins = [], registeredScripts
     connects: [],
     permAdded: [],
     permRemoved: [],
+    tabRemoved: [],
   };
   const menus = new Map();
   let createCalls = 0;
   let removeAllCalls = 0;
-  const sessionStore = new Map();
   const openedTabs = [];
   const sentMessages = [];
   const dynamicScripts = new Map(registeredScripts.map((s) => [s.id, s]));
@@ -115,6 +122,8 @@ function setupBackground({ executeScript, grantedOrigins = [], registeredScripts
         sentMessages.push({ tabId, msg });
         return { ok: true };
       },
+      ...(tabConnect ? { connect: tabConnect } : {}),
+      onRemoved: { addListener: (fn) => listeners.tabRemoved.push(fn) },
     },
   };
 
@@ -124,6 +133,8 @@ function setupBackground({ executeScript, grantedOrigins = [], registeredScripts
     crypto: globalThis.crypto,
     URL,
     URLSearchParams,
+    setTimeout,
+    clearTimeout,
   });
   vm.runInContext((limits ? sourceWithLimits(limits) : source) + '\nglobalThis.__bg = { handleContextMenuClick, readActiveSelectionInPage, syncAutoFormatScript };', context);
 
@@ -287,13 +298,20 @@ test('chunked transfer port streams uploads and claims without splitting UTF-16 
   untrusted.send({ type: 'CLAIM', token });
   assert.deepEqual(untrusted.received, [{ type: 'ERROR' }]);
 
-  // Extension sender receives chunks + END, and token is consumed once
+  // Extension sender receives chunks + END; disconnecting before ACK allows retry, and ACK consumes once.
+  const interrupted = connectTransferPort(bg, EXTENSION_SENDER);
+  interrupted.send({ type: 'CLAIM', token });
+  interrupted.disconnect();
+
   const claimer = connectTransferPort(bg, EXTENSION_SENDER);
   claimer.send({ type: 'CLAIM', token });
   const claimedChunks = claimer.received.filter((m) => m.type === 'CHUNK').map((m) => m.chunk);
   assert.equal(claimedChunks.length, 2);
   assert.equal(claimedChunks.join(''), '{"a":"' + 'x'.repeat(200) + '😀' + 'y'.repeat(200) + '"}');
   assert.deepEqual(claimer.received.at(-1), { type: 'END', normalized: false });
+  claimer.send({ type: 'ACK', token });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(claimer.received.at(-1), { type: 'ACKED' });
 
   const replay = connectTransferPort(bg, EXTENSION_SENDER);
   replay.send({ type: 'CLAIM', token });
@@ -423,4 +441,176 @@ test('prunes expired selection tokens and handles SYNC_AUTO_FORMAT', async () =>
   });
   assert.deepEqual(structuredClone(syncResp), { ok: true });
   assert.deepEqual(structuredClone(bg.dynamicScripts.get('json-toolbox-auto-format').matches), ['https://*/*']);
+});
+
+test('large handoff survives service worker restart via holder pull and releases holder on ACK or tab close', async () => {
+  const sharedSession = new Map();
+  const heldPayloads = new Map();
+  const releasedHoldIds = [];
+
+  function mockTabConnect(tabId, options) {
+    assert.equal(options.name, 'json-toolbox-transfer-holder');
+    const bgMsgListeners = [];
+    const bgDisconnectListeners = [];
+    let closed = false;
+    return {
+      onMessage: { addListener: (fn) => bgMsgListeners.push(fn) },
+      onDisconnect: { addListener: (fn) => bgDisconnectListeners.push(fn) },
+      disconnect() { closed = true; },
+      postMessage(msg) {
+        if (closed) return;
+        const key = `${tabId}:${options.frameId ?? 0}:${msg.holdId}`;
+        if (msg.type === 'PULL') {
+          const text = heldPayloads.get(key);
+          if (typeof text !== 'string') {
+            bgMsgListeners.forEach((fn) => fn({ type: 'ERROR' }));
+            return;
+          }
+          const mid = Math.floor(text.length / 2);
+          bgMsgListeners.forEach((fn) => fn({ type: 'CHUNK', chunk: text.slice(0, mid) }));
+          bgMsgListeners.forEach((fn) => fn({ type: 'CHUNK', chunk: text.slice(mid) }));
+          bgMsgListeners.forEach((fn) => fn({ type: 'END' }));
+        } else if (msg.type === 'RELEASE') {
+          heldPayloads.delete(key);
+          releasedHoldIds.push(msg.holdId);
+          bgMsgListeners.forEach((fn) => fn({ type: 'RELEASED' }));
+        }
+      },
+    };
+  }
+
+  // First Service Worker receives a >session upload from a holder frame and opens formatter.html.
+  const bg1 = setupBackground({ limits: SCALED_LIMITS, sessionStore: sharedSession, tabConnect: mockTabConnect });
+  const payload = '{"large":"' + 'z'.repeat(600) + '"}';
+  const holdId = 'hold-1';
+  heldPayloads.set(`21:3:${holdId}`, payload);
+
+  const uploader = connectTransferPort(bg1, { tab: { id: 21, index: 0 }, frameId: 3 });
+  uploader.send({ type: 'CHUNK', chunk: payload.slice(0, 300) });
+  uploader.send({ type: 'CHUNK', chunk: payload.slice(300) });
+  uploader.send({ type: 'OPEN', holdId });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(uploader.received[0].ok, true);
+  assert.equal(uploader.received[0].awaitingAck, true);
+  const token = uploader.received[0].token;
+
+  // chrome.storage.session stores only lightweight metadata, never the payload itself.
+  assert.equal(sharedSession.has(`selection:${token}`), false);
+  const meta = structuredClone(sharedSession.get(`transfer-meta:${token}`));
+  assert.deepEqual(meta.holder, { tabId: 21, frameId: 3, holdId });
+  assert.equal(JSON.stringify(meta).includes('zzzz'), false);
+
+  // Simulate Service Worker restart: brand-new VM instance with empty pendingTransfers, sharing only session storage.
+  const bg2 = setupBackground({ limits: SCALED_LIMITS, sessionStore: sharedSession, tabConnect: mockTabConnect });
+
+  // CHECK_HOLD confirms the transfer is active for the matching sender only.
+  const holdActive = await new Promise((resolve) => {
+    bg2.listeners.messages[0]({ type: 'CHECK_HOLD', holdId }, { tab: { id: 21 }, frameId: 3 }, resolve);
+  });
+  assert.deepEqual(structuredClone(holdActive), { active: true });
+  const wrongSenderHold = await new Promise((resolve) => {
+    bg2.listeners.messages[0]({ type: 'CHECK_HOLD', holdId }, { tab: { id: 99 }, frameId: 0 }, resolve);
+  });
+  assert.deepEqual(structuredClone(wrongSenderHold), { active: false });
+
+  // First claim disconnects before ACK -> metadata and holder remain available for retry.
+  const firstClaim = connectTransferPort(bg2, EXTENSION_SENDER);
+  firstClaim.send({ type: 'CLAIM', token });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  firstClaim.disconnect();
+  assert.equal(sharedSession.has(`transfer-meta:${token}`), true);
+  assert.equal(heldPayloads.has(`21:3:${holdId}`), true);
+
+  // Second claim succeeds after SW restart, sends ACK, deletes metadata, and releases holder.
+  const retryClaim = connectTransferPort(bg2, EXTENSION_SENDER);
+  retryClaim.send({ type: 'CLAIM', token });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const chunks = retryClaim.received.filter((m) => m.type === 'CHUNK').map((m) => m.chunk);
+  assert.equal(chunks.join(''), payload);
+  assert.deepEqual(retryClaim.received.at(-1), { type: 'END', normalized: false });
+
+  retryClaim.send({ type: 'ACK', token });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(retryClaim.received.at(-1), { type: 'ACKED' });
+  assert.equal(sharedSession.has(`transfer-meta:${token}`), false);
+  assert.equal(heldPayloads.has(`21:3:${holdId}`), false);
+  assert.deepEqual(releasedHoldIds, [holdId]);
+
+  // Replay after ACK fails cleanly.
+  const replay = connectTransferPort(bg2, EXTENSION_SENDER);
+  replay.send({ type: 'CLAIM', token });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(replay.received, [{ type: 'ERROR' }]);
+
+  // Closing an unclaimed receiver tab cleans up metadata and releases the holder immediately.
+  const holdId2 = 'hold-2';
+  heldPayloads.set(`21:3:${holdId2}`, payload);
+  const uploader2 = connectTransferPort(bg2, { tab: { id: 21, index: 0 }, frameId: 3 });
+  uploader2.send({ type: 'CHUNK', chunk: payload });
+  uploader2.send({ type: 'OPEN', holdId: holdId2 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const token2 = uploader2.received[0].token;
+  const receiverTabId = sharedSession.get(`transfer-meta:${token2}`).receiverTabId;
+  bg2.listeners.tabRemoved.forEach((fn) => fn(receiverTabId));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(sharedSession.has(`transfer-meta:${token2}`), false);
+  assert.equal(heldPayloads.has(`21:3:${holdId2}`), false);
+});
+
+test('readActiveSelectionInPage stashes oversized selections in isolated-world memory and serves PULL/RELEASE', () => {
+  const holderConnects = [];
+  const bg = setupBackground({ limits: SCALED_LIMITS });
+  const largeSelection = 'a'.repeat(500);
+  bg.context.document = {
+    activeElement: {
+      tagName: 'TEXTAREA',
+      value: largeSelection,
+      selectionStart: 0,
+      selectionEnd: largeSelection.length,
+    },
+  };
+  bg.context.window = { getSelection: () => ({ toString: () => '' }) };
+  bg.context.chrome.runtime.onConnect = { addListener: (fn) => holderConnects.push(fn) };
+
+  // Selection between session and transfer limit is held in isolated memory and returns held=true.
+  const result = structuredClone(bg.readActiveSelectionInPage(
+    'iso-hold-1',
+    SCALED_LIMITS.session,
+    SCALED_LIMITS.transfer,
+    SCALED_LIMITS.chunk,
+    1024,
+    60_000,
+    'json-toolbox-transfer-holder',
+  ));
+  assert.deepEqual(result, { text: largeSelection, held: true, tooLarge: false });
+  assert.equal(holderConnects.length, 1);
+
+  // Background port can PULL in chunks and then RELEASE.
+  const received = [];
+  const msgListeners = [];
+  holderConnects[0]({
+    name: 'json-toolbox-transfer-holder',
+    sender: {},
+    postMessage: (m) => received.push(structuredClone(m)),
+    onMessage: { addListener: (fn) => msgListeners.push(fn) },
+    onDisconnect: { addListener: () => {} },
+  });
+  msgListeners.forEach((fn) => fn({ type: 'PULL', holdId: 'iso-hold-1' }));
+  assert.equal(received.filter((m) => m.type === 'CHUNK').map((m) => m.chunk).join(''), largeSelection);
+  assert.deepEqual(received.at(-1), { type: 'END' });
+
+  msgListeners.forEach((fn) => fn({ type: 'RELEASE', holdId: 'iso-hold-1' }));
+  assert.deepEqual(received.at(-1), { type: 'RELEASED' });
+
+  const afterRelease = [];
+  const msgListeners2 = [];
+  holderConnects[0]({
+    name: 'json-toolbox-transfer-holder',
+    sender: {},
+    postMessage: (m) => afterRelease.push(structuredClone(m)),
+    onMessage: { addListener: (fn) => msgListeners2.push(fn) },
+    onDisconnect: { addListener: () => {} },
+  });
+  msgListeners2.forEach((fn) => fn({ type: 'PULL', holdId: 'iso-hold-1' }));
+  assert.deepEqual(afterRelease, [{ type: 'ERROR' }]);
 });

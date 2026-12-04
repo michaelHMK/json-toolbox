@@ -8,7 +8,7 @@ JSON 工具箱用于在浏览器本地格式化、压缩、转义、查看、转
 
 你主动输入或粘贴的 JSON / JSONC / JSON5 / YAML、文本、搜索词和对比选项，以及你通过文件选择器或拖拽明确提供的本地 `.json` / `.yaml` / `.yml` 文件内容，只在扩展页面及本地 Worker 的运行内存中处理。扩展仅在执行文件导入时读取所选文件，不会把这些内容发送到服务器，也不会写入云端或持久化保存输入历史。关闭或重新加载工具页后，扩展不保存历史输入记录。
 
-当你在网页选中文本并右键点击「在 JSON 工具箱中打开选中内容」时，扩展仅在点击当次读取所选文本，并通过仅驻留内存的一次性令牌（上限 50 MiB）传递给新打开的工具页：10 MiB 以内使用 `chrome.storage.session`，更大的内容仅保存在扩展 Service Worker 内存中；工具页读取后立即删除。右键点击「格式化此页 JSON」同样仅在点击当次检查当前激活标签页。
+当你在网页选中文本并右键点击「在 JSON 工具箱中打开选中内容」时，扩展仅在点击当次读取所选文本，并通过仅驻留内存的一次性令牌（上限 50 MiB）传递给新打开的工具页：10 MiB 以内使用 `chrome.storage.session`，更大的内容仅保存在源页面与扩展运行内存中（不在磁盘持久化），待工具页确认接收后立即释放。右键点击「格式化此页 JSON」同样仅在点击当次检查当前激活标签页。
 
 当你在侧边栏主动开启「自动格式化网页中的 JSON」（默认关闭）后，扩展仅在本地内存中读取**内容类型为 JSON 的页面**（若你另外启用「同时格式化纯文本页面」子开关，则也会检查以 `{` 或 `[` 开头且可完整解析的 `text/plain` 响应），并在内嵌的本地 `viewer.html` 视图中展示；非 JSON 页面或解析失败的页面保持原样，不会把网页内容写入磁盘或浏览器存储。
 
@@ -39,7 +39,7 @@ JSON Toolbox processes JSON, JSONC/JSON5, YAML and text locally in your browser 
 
 JSON, JSONC/JSON5, YAML, text, search queries and comparison settings that you enter or paste, plus the contents of local `.json`, `.yaml` or `.yml` files that you explicitly provide through a file picker or drag-and-drop, are processed only in the memory of the extension page and its local Worker. The extension reads a selected file only when you import it, does not transmit any content to servers or cloud services, and does not retain input history across closes or reloads.
 
-When you highlight text and right-click "Open selection in JSON Toolbox", the extension reads only that selection on click and passes it to the new tool tab via an in-memory one-time token (50 MiB limit; up to 10 MiB in `chrome.storage.session`, larger selections only in the extension service worker's memory), which is deleted immediately once read. Clicking "Format JSON on this page" likewise inspects only the active tab on demand.
+When you highlight text and right-click "Open selection in JSON Toolbox", the extension reads only that selection on click and passes it to the new tool tab via an in-memory one-time token (50 MiB limit; up to 10 MiB in `chrome.storage.session`, larger selections only in the source page's and extension's memory without disk persistence), which is released immediately once the tool tab confirms receipt. Clicking "Format JSON on this page" likewise inspects only the active tab on demand.
 
 If you explicitly turn on "Auto-format JSON pages" in the sidebar (OFF by default), the extension reads in local memory only **pages whose content type is JSON** (or `text/plain` starting with `{` or `[` that parses completely as JSON, only if you also turn on the separate "Also format plain-text pages" sub-option) and renders them inside a local embedded `viewer.html` frame. Non-JSON or unparseable pages are left untouched, and page contents are never written to disk or persistent storage.
 

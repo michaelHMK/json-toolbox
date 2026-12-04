@@ -184,10 +184,12 @@ test('formatter consumes one-time selection token from chrome.storage.session an
   assert.match(page.get('status').textContent, /statusSelectionNormalized/);
 });
 
-test('formatter claims a selection beyond the session quota from the service worker', async () => {
+test('formatter claims a selection beyond the session quota, sends ACK, and retries after port disconnect', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
   const worker = createSessionWorker();
-  // Chunked port transfer (primary path in Chromium)
+  // Chunked port transfer (primary path in Chromium): mid-stream disconnect retries and sends ACK on completion.
   let portDisconnected = false;
+  let connectCount = 0;
   const portPosted = [];
   const portPage = loadPage('formatter', {
     createTaskRunner: worker.createRunner,
@@ -199,17 +201,24 @@ test('formatter claims a selection beyond the session quota from the service wor
       runtime: {
         connect({ name }) {
           assert.equal(name, 'json-toolbox-transfer');
+          const attempt = ++connectCount;
           const onMsg = [];
+          const onDisc = [];
           return {
             onMessage: { addListener: (fn) => onMsg.push(fn) },
-            onDisconnect: { addListener: () => {} },
+            onDisconnect: { addListener: (fn) => onDisc.push(fn) },
             disconnect() { portDisconnected = true; },
             postMessage(msg) {
               portPosted.push(msg);
-              if (msg.type === 'CLAIM') {
+              if (msg.type === 'CLAIM' && attempt === 1) {
+                onMsg.forEach((fn) => fn({ type: 'CHUNK', chunk: '{a: ' }));
+                onDisc.forEach((fn) => fn());
+              } else if (msg.type === 'CLAIM') {
                 onMsg.forEach((fn) => fn({ type: 'CHUNK', chunk: '{a: ' }));
                 onMsg.forEach((fn) => fn({ type: 'CHUNK', chunk: '1,}' }));
                 onMsg.forEach((fn) => fn({ type: 'END', normalized: true }));
+              } else if (msg.type === 'ACK') {
+                onMsg.forEach((fn) => fn({ type: 'ACKED' }));
               }
             },
           };
@@ -218,11 +227,45 @@ test('formatter claims a selection beyond the session quota from the service wor
     },
   });
   await settle();
+  context.mock.timers.tick(100);
   await settle();
-  assert.deepEqual(structuredClone(portPosted), [{ type: 'CLAIM', token: 'chunked1' }]);
+  await settle();
+  assert.equal(connectCount, 2);
+  assert.deepEqual(structuredClone(portPosted), [
+    { type: 'CLAIM', token: 'chunked1' },
+    { type: 'CLAIM', token: 'chunked1' },
+    { type: 'ACK', token: 'chunked1' },
+  ]);
   assert.equal(portDisconnected, true);
   assert.equal(portPage.state.outputText, '{\n  "a": 1\n}');
   assert.match(portPage.get('status').textContent, /statusSelectionNormalized/);
+
+  // Definitive ERROR stops immediately without retrying.
+  let errorConnects = 0;
+  const expiredPort = loadPage('formatter', {
+    createTaskRunner: worker.createRunner,
+    expose: '{ state }',
+    search: '?import=missing-port',
+    pathname: '/formatter.html',
+    chrome: {
+      storage: { session: { async get() { return {}; }, async remove() {} } },
+      runtime: {
+        connect() {
+          errorConnects++;
+          const onMsg = [];
+          return {
+            onMessage: { addListener: (fn) => onMsg.push(fn) },
+            onDisconnect: { addListener: () => {} },
+            disconnect() {},
+            postMessage() { onMsg.forEach((fn) => fn({ type: 'ERROR' })); },
+          };
+        },
+      },
+    },
+  });
+  await settle();
+  assert.equal(errorConnects, 1);
+  assert.equal(expiredPort.get('error').textContent, 'errImportExpired');
 
   // sendMessage fallback when runtime.connect is unavailable
   const requests = [];
@@ -251,6 +294,7 @@ test('formatter claims a selection beyond the session quota from the service wor
   assert.deepEqual(structuredClone(requests), [{ type: 'TAKE_TRANSFER', token: 'big1' }]);
   assert.equal(page.state.outputText, '{\n  "a": 1\n}');
 
+  let sendAttempts = 0;
   const unreachable = loadPage('formatter', {
     createTaskRunner: worker.createRunner,
     expose: '{ state }',
@@ -258,10 +302,15 @@ test('formatter claims a selection beyond the session quota from the service wor
     pathname: '/formatter.html',
     chrome: {
       storage: { session: { async get() { return {}; }, async remove() {} } },
-      runtime: { async sendMessage() { throw new Error('Could not establish connection'); } },
+      runtime: { async sendMessage() { sendAttempts++; throw new Error('Could not establish connection'); } },
     },
   });
+  for (const delay of [100, 250, 500]) {
+    await settle();
+    context.mock.timers.tick(delay);
+  }
   await settle();
+  assert.equal(sendAttempts, 4);
   assert.equal(unreachable.get('error').textContent, 'errImportExpired');
 });
 
